@@ -20,6 +20,7 @@
         for (const report of reports) {
             const row = body.insertRow();
             [report.report_type.charAt(0).toUpperCase() + report.report_type.slice(1), report.title,
+                report.branch_label || 'All branches',
                 `${displayDate(report.start_date)} – ${displayDate(report.end_date)}`, displayDate(report.generated_at)]
                 .forEach(value => row.insertCell().textContent = value);
             const excel = document.createElement('a');
@@ -31,13 +32,13 @@
         }
         if (!reports.length) {
             const cell = body.insertRow().insertCell();
-            cell.colSpan = 5; cell.textContent = 'No generated reports yet. Choose a period above to create one.';
+            cell.colSpan = 6; cell.textContent = 'No generated reports yet. Choose a period above to create one.';
         }
     }
     async function generateReport(type) {
         if (periods.some(button => button.disabled)) return;
         error.textContent = '';
-        const payload = {report_type: type};
+        const payload = {report_type: type, branch: filters.elements.branch.value};
         if (type === 'monthly') {
             const {start, end} = filters.elements;
             if (!filters.reportValidity()) return;

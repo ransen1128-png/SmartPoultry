@@ -19,6 +19,9 @@ class Report(models.Model):
     title = models.CharField(max_length=255)
     start_date = models.DateField()
     end_date = models.DateField()
+    # Keep the saved scope even if the branch is subsequently renamed or deleted.
+    branch_filter = models.CharField(max_length=18, blank=True, default='')
+    branch_label = models.CharField(max_length=255, blank=True, default='')
     summary = models.TextField(blank=True)
     generated_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -9,7 +9,12 @@ from django.test import TestCase
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
+from core.models import Branch, Farm
 from expenses.models import Expense
+from flocks.models import Flock
+from inventory.models import Inventory, InventoryDistribution, InventoryUsage
+from production.models import MortalityRecord, ProductionRecord
+from revenue.models import Revenue
 from .models import Report
 
 
@@ -81,6 +86,59 @@ class ReportWorkflowTests(TestCase):
                     'report_type': 'monthly', 'start_date': start, 'end_date': end,
                 }, format='json')
                 self.assertEqual(response.status_code, 400)
+        self.assertFalse(Report.objects.exists())
+
+    def test_saved_branch_filters_every_workbook_sheet_and_summary(self):
+        farm = Farm.objects.create(owner=self.owner, name='Farm', established_date=date(2026, 1, 1))
+        branches = [Branch.objects.create(farm=farm, name=name) for name in ('Forecast Test', 'Other Branch')]
+        day = date(2026, 10, 21)
+        for branch, count, amount in zip(branches, (300, 254), (100, 900)):
+            flock = Flock.objects.create(user=self.owner, branch=branch, flock_id='01', breed='layers', quantity=count + 1)
+            batch = ProductionRecord.objects.create(user=self.owner, branch=branch, flock=flock, quantity=amount,
+                                                     product_type='eggs', egg_size='large', date=day)
+            Revenue.objects.create(user=self.owner, production=batch, quantity=1, price_per_unit=amount,
+                                   date=day, buyer_name='QA')
+            MortalityRecord.objects.create(user=self.owner, branch=branch, flock=flock, quantity=1, date=day)
+            Expense.objects.create(user=self.owner, branch=branch, expense_type='labor', amount=amount, date=day)
+            Expense.objects.create(user=self.owner, branch=branch, expense_type='labor', amount=amount * 2,
+                                   date=date(2026, 9, 21))
+            item = Inventory.objects.create(user=self.owner, name=f'{branch.name} feed', item_type='feed',
+                                            quantity=Decimal('10'), unit='kg', cost_per_unit=Decimal('5'), date_added=day)
+            lot = InventoryDistribution.objects.create(user=self.owner, inventory=item, branch=branch, quantity=Decimal('4'), date=day)
+            InventoryUsage.objects.create(user=self.owner, distribution=lot, quantity=Decimal('1'), date=day, reason='Feed used')
+
+        data = {'report_type': 'monthly', 'start_date': '2026-10-01', 'end_date': '2026-10-31'}
+        created = self.client.post('/api/reports/generate/', {**data, 'branch': branches[0].pk}, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data['branch_label'], 'Forecast Test')
+        report = Report.objects.get(pk=created.data['id'])
+        self.assertEqual(report.branch_filter, str(branches[0].pk))
+        result = self.client.get(f'/api/reports/{report.pk}/download/')
+        workbook = load_workbook(io.BytesIO(result.content))
+        summary = workbook['Summary']
+        self.assertIn('Forecast Test', summary['A2'].value)
+        self.assertEqual([summary.cell(8, col).value for col in range(1, 7)], [100, 120, -20, 100, 1, 300])
+        self.assertIn('40.0%', summary['B9'].value)
+        for sheet, branch_column in (('Revenue', 'B'), ('Expenses', 'B'), ('Production', 'B'),
+                                     ('Mortality', 'B'), ('Flocks', 'A')):
+            rows = {cell.value for cell in workbook[sheet][branch_column][1:] if cell.value in {'Forecast Test', 'Other Branch'}}
+            self.assertEqual(rows, {'Forecast Test'}, sheet)
+        inventory = workbook['Inventory']
+        self.assertEqual([inventory[f'{col}2'].value for col in 'BDEF'], ['Forecast Test feed', 4, 1, 3])
+        self.assertEqual(inventory.max_row, 3)
+
+        # Older reports have an empty saved filter and retain their all-branch scope.
+        legacy = Report.objects.create(user=self.owner, title='Earlier report', report_type='monthly',
+                                       start_date=date(2026, 10, 1), end_date=date(2026, 10, 31))
+        exported = self.client.get(f'/api/reports/{legacy.pk}/download/')
+        self.assertEqual(load_workbook(io.BytesIO(exported.content))['Summary']['F8'].value, 554)
+
+    def test_report_cannot_be_generated_for_another_owners_branch(self):
+        other_farm = Farm.objects.create(owner=self.other, name='Private Farm', established_date=self.end)
+        private = Branch.objects.create(farm=other_farm, name='Private Branch')
+        created = self.client.post('/api/reports/generate/', {'report_type': 'monthly', 'branch': private.pk}, format='json')
+        self.assertEqual(created.status_code, 400)
+        self.assertIn('branch', created.data)
         self.assertFalse(Report.objects.exists())
 
     def test_filtered_expense_csv_and_invalid_date_recovery(self):

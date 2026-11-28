@@ -33,15 +33,15 @@
  <div class="table-responsive" id="expenseReportTable"><table class="table"><thead><tr><th>Branch</th><th>Expense Type</th><th>Amount</th><th>Records</th></tr></thead><tbody id="branchExpensesBody"></tbody></table></div>
  <div class="table-responsive" id="feedReportTable" hidden><table class="table"><thead><tr><th>Branch</th><th>Flock</th><th>Feed Delivered</th><th>Assigned Feed Cost</th><th>Eggs Produced</th><th>Distributed Feed Cost / Egg</th></tr></thead><tbody id="feedUsageBody"></tbody></table></div>
 </section>
-<div id="expenseReportHelp" hidden>Expense totals use the original financial/purchase date. Unassigned costs are included only under All branches or Unassigned farm costs. The summary cards reflect the last applied filter. Monthly reports use the From and To dates and cover all branches in your account.</div>
+<div id="expenseReportHelp" hidden>Expense totals use the original financial/purchase date. Unassigned costs are included under All branches or Unassigned farm costs. Generated workbooks use the selected branch. Monthly reports also use the From and To dates.</div>
 <div id="feedReportHelp" hidden>Uses distribution and production dates in the selected range. Feed delivered is not confirmed feed consumed. Units remain separate. Cost per egg requires individual egg counts, a flock assignment and known costs.</div>
 <details class="card mb-3 report-evaluation"><summary class="card-header">Age-model evaluation readiness</summary><div class="card-body"><p>The independent evaluation workflow checks verified ages, persistent chicken IDs, provenance and known image duplicates before running predictions. Existing photographs already exposed to the original model cannot establish unseen-chicken accuracy.</p><p>{{ age_evaluation_status }}</p><p>Use <code>tools/evaluate_unseen_chickens.py</code> with the verified manifest. Existing trained models and age labels are preserved.</p></div></details>
 <section class="card"><div class="card-header"><h2 class="h5 mb-0"><i class="bi bi-file-earmark-text me-2" aria-hidden="true"></i>Generated Reports</h2></div>
- <div class="card-body"><p id="generatedReportError" class="text-danger" role="alert"></p><div class="table-responsive"><table class="table table-hover"><thead><tr><th>Report Type</th><th>Title</th><th>Date Range</th><th>Generated</th><th>Actions</th></tr></thead><tbody id="reportsBody"></tbody></table></div></div>
+ <div class="card-body"><p id="generatedReportError" class="text-danger" role="alert"></p><div class="table-responsive"><table class="table table-hover"><thead><tr><th>Report Type</th><th>Title</th><th>Branch</th><th>Date Range</th><th>Generated</th><th>Actions</th></tr></thead><tbody id="reportsBody"></tbody></table></div></div>
 </section>
 {% endblock %}
 {% block extra_js %}
 <script src="{% static 'js/record_help.js' %}?v=1"></script>
 <script src="{% static 'js/branch_reports.js' %}?v=2"></script>
-<script src="{% static 'js/reports_page.js' %}?v=5-monthly-range"></script>
+<script src="{% static 'js/reports_page.js' %}?v=6-branch-scope"></script>
 {% endblock %}

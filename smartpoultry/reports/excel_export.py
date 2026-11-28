@@ -18,7 +18,7 @@ from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.db.models.functions import Length
 from django.utils import timezone
 from openpyxl import Workbook
@@ -28,6 +28,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.table import Table, TableStyleInfo
+from .branch_analysis import scope_branch
 
 BRAND = '1F6F43'
 BRAND_LIGHT = 'E8F3EC'
@@ -45,26 +46,43 @@ PERCENT = '0.0%'
 GOOD = '1E7B34'
 BAD = 'C62828'
 DATA_SHEETS = ('Revenue', 'Expenses', 'Production', 'Mortality', 'Flocks', 'Inventory')
-FORMATS = {'money': PESO, 'rate': PESO, 'qty': QTY, 'count': COUNT, 'date': DATE}
+FORMATS = {'money': PESO, 'rate': PESO, 'qty': QTY, 'number': QTY, 'count': COUNT, 'date': DATE}
 
 
-def report_records(report):
-    """Owner-scoped records for the report period."""
+def _period_records(report, start, end):
     from expenses.models import Expense
-    from flocks.models import Flock
-    from inventory.models import Inventory
     from production.models import MortalityRecord, ProductionRecord
     from revenue.models import Revenue
 
-    period = {'user': report.user, 'date__gte': report.start_date, 'date__lte': report.end_date}
+    period = {'user_id': report.user_id, 'date__range': (start, end)}
     return {
-        'revenue': Revenue.objects.filter(**period).select_related('flock', 'branch', 'production').order_by('date', 'created_at'),
-        'expenses': Expense.objects.filter(**period).select_related('branch').order_by('date', 'created_at'),
-        'production': ProductionRecord.objects.filter(**period).select_related('flock', 'branch').order_by('date', 'created_at'),
-        'mortality': MortalityRecord.objects.filter(**period).select_related('flock', 'branch').order_by('date', 'created_at'),
-        'inventory': Inventory.objects.filter(user=report.user).order_by('item_type', 'name'),
-        'flocks': Flock.objects.filter(user=report.user).select_related('branch').order_by('branch__name', Length('flock_id'), 'flock_id'),  # 02 before 100
+        key: scope_branch(model.objects.filter(**period), report.branch_filter)
+        for key, model in (('revenue', Revenue), ('expenses', Expense),
+                           ('production', ProductionRecord), ('mortality', MortalityRecord))
     }
+
+
+def report_records(report):
+    """Period records plus current flock and inventory balances."""
+    from flocks.models import Flock
+    from inventory.models import Inventory, InventoryDistribution
+
+    records = _period_records(report, report.start_date, report.end_date)
+    for key, related in (('revenue', ('flock', 'branch', 'production')), ('expenses', ('branch',)),
+                         ('production', ('flock', 'branch')), ('mortality', ('flock', 'branch'))):
+        records[key] = records[key].select_related(*related).order_by('date', 'created_at')
+    records['flocks'] = scope_branch(Flock.objects.filter(user_id=report.user_id), report.branch_filter).select_related(
+        'branch').order_by('branch__name', Length('flock_id'), 'flock_id')
+    if report.branch_filter and report.branch_filter != 'unassigned':
+        records['inventory'] = InventoryDistribution.objects.filter(
+            user_id=report.user_id, inventory__user_id=report.user_id,
+            branch_id=report.branch_filter, reversed_at__isnull=True,
+        ).select_related('inventory').annotate(
+            used=Sum('usages__quantity', filter=Q(usages__voided_at__isnull=True)),
+        ).order_by('inventory__name', 'date', 'pk')
+    else:
+        records['inventory'] = Inventory.objects.filter(user_id=report.user_id).order_by('item_type', 'name')
+    return records
 
 
 def _put(ws, row, column, value, number_format=None, formula=False):
@@ -230,17 +248,13 @@ def _previous_period(report):
     return start - timedelta(days=span), end - timedelta(days=span)
 
 
-def _period_totals(user, start, end):
-    from expenses.models import Expense
-    from production.models import MortalityRecord, ProductionRecord
-    from revenue.models import Revenue
-    period = {'user': user, 'date__gte': start, 'date__lte': end}
-    revenue = Revenue.objects.filter(**period).aggregate(t=Sum('total_amount'))['t'] or 0
-    expenses = Expense.objects.filter(**period).aggregate(t=Sum('amount'))['t'] or 0
+def _period_totals(records):
+    revenue = records['revenue'].aggregate(t=Sum('total_amount'))['t'] or 0
+    expenses = records['expenses'].aggregate(t=Sum('amount'))['t'] or 0
     return {
         'revenue': revenue, 'expenses': expenses, 'profit': revenue - expenses,
-        'eggs': ProductionRecord.objects.filter(product_type='eggs', **period).aggregate(t=Sum('quantity'))['t'] or 0,
-        'mortality': MortalityRecord.objects.filter(**period).aggregate(t=Sum('quantity'))['t'] or 0,
+        'eggs': records['production'].filter(product_type='eggs').aggregate(t=Sum('quantity'))['t'] or 0,
+        'mortality': records['mortality'].aggregate(t=Sum('quantity'))['t'] or 0,
     }
 
 
@@ -304,9 +318,9 @@ def _summary_sheet(wb, report, records):
     ws.title = 'Summary'
     ws.sheet_properties.tabColor = BRAND
     revenue, expenses, production, mortality = (records[key] for key in ('revenue', 'expenses', 'production', 'mortality'))
-    current = _period_totals(report.user, report.start_date, report.end_date)
+    current = _period_totals(records)
     previous_start, previous_end = _previous_period(report)
-    previous = _period_totals(report.user, previous_start, previous_end)
+    previous = _period_totals(_period_records(report, previous_start, previous_end))
     margin = (Decimal(current['profit']) / Decimal(current['revenue']) * 100) if current['revenue'] else None
     figures = [
         ('Total Revenue', 'revenue', PESO, True),
@@ -325,6 +339,7 @@ def _summary_sheet(wb, report, records):
     ws.row_dimensions[1].height = 34
     ws.merge_cells('A2:F2')
     ws['A2'] = f'{report.title}  ·  {_range_text(report.start_date, report.end_date)}'
+    ws['A2'] = f"{ws['A2'].value}  ·  {report.branch_label or 'All branches'}"
     ws['A2'].font = Font(bold=True, size=12)
     ws.merge_cells('A3:F3')
     generated = timezone.localtime(report.generated_at)
@@ -500,13 +515,23 @@ def build_report_workbook(report):
          f.date_added, f.expected_production_date, f.notes) for f in records['flocks']], '1565C0',
         empty='No flocks recorded.')
 
-    _data_sheet(wb, report, 'Inventory', [
-        ('Type', 'text'), ('Name', 'text'), ('Quantity', 'qty'), ('Unit', 'text'), ('Cost Per Unit', 'rate'),
-        ('Total Value', 'money'), ('Date Added', 'date'), ('Package Size', 'qty'), ('Content Unit', 'text'),
-        ('Total Content', 'qty'), ('Notes', 'text'),
-    ], [(i.get_item_type_display(), i.name, i.quantity, i.unit, i.cost_per_unit, i.total_value, i.date_added,
-         i.package_size, i.content_unit, i.total_content, i.notes) for i in records['inventory']], '6A1B9A',
-        empty='No inventory items recorded.')
+    if report.branch_filter and report.branch_filter != 'unassigned':
+        _data_sheet(wb, report, 'Inventory', [
+            ('Type', 'text'), ('Name', 'text'), ('Date Distributed', 'date'), ('Received', 'number'),
+            ('Used', 'number'), ('Remaining (now)', 'number'), ('Unit', 'text'),
+            ('Package Size', 'number'), ('Content Unit', 'text'),
+        ], [(lot.inventory.get_item_type_display(), lot.inventory.name, lot.date, lot.quantity,
+             lot.used or 0, lot.quantity - (lot.used or 0), lot.unit_snapshot,
+             lot.package_size_snapshot, lot.content_unit_snapshot) for lot in records['inventory']], '6A1B9A',
+            empty='No inventory distributed to this branch.')
+    else:
+        _data_sheet(wb, report, 'Inventory', [
+            ('Type', 'text'), ('Name', 'text'), ('Quantity', 'qty'), ('Unit', 'text'), ('Cost Per Unit', 'rate'),
+            ('Total Value', 'money'), ('Date Added', 'date'), ('Package Size', 'qty'), ('Content Unit', 'text'),
+            ('Total Content', 'qty'), ('Notes', 'text'),
+        ], [(i.get_item_type_display(), i.name, i.quantity, i.unit, i.cost_per_unit, i.total_value, i.date_added,
+             i.package_size, i.content_unit, i.total_content, i.notes) for i in records['inventory']], '6A1B9A',
+            empty='No inventory items recorded.')
 
     stream = BytesIO()
     wb.save(stream)

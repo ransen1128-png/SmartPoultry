@@ -45,6 +45,7 @@ class ReportViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data={
             'report_type': period, 'title': f'{period.title()} Report',
             'start_date': start, 'end_date': end, 'summary': 'Auto-generated report',
+            'branch': request.data.get('branch', ''),
         })
         serializer.is_valid(raise_exception=True)
         end = serializer.validated_data['end_date']
