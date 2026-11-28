@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load l10n %}
 
 {% block content %}
 <div class="page-heading">
@@ -12,7 +13,7 @@
 </div>
 
 <div class="panel-card">
-    <form method="post">
+    <form method="post"{% if form.instance.pk %} data-original-flock="{{ form.initial.flock|unlocalize }}" data-original-date="{{ form.initial.date|date:'Y-m-d' }}"{% if form.instance.flock_quantity_applied %} data-applied-quantity="{{ form.initial.quantity|unlocalize }}"{% endif %}{% endif %}>
         {% csrf_token %}
         {% if form.non_field_errors %}
             <div class="alert alert-danger">{{ form.non_field_errors }}</div>
@@ -22,6 +23,9 @@
                 <div class="col-md-6 mb-3">
                     <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                     {{ field }}
+                    {% if field.name == 'date' or field.name == 'quantity' %}
+                        <p id="{{ field.id_for_label }}_feedback" class="text-danger small mt-1 mb-0" aria-live="polite"></p>
+                    {% endif %}
                     {% if field.errors %}
                         <div class="text-danger small mt-1">{{ field.errors|striptags }}</div>
                     {% endif %}
@@ -41,7 +45,34 @@
 (() => {
     const branch = document.getElementById('id_branch');
     const flock = document.getElementById('id_flock');
+    const quantity = document.getElementById('id_quantity');
+    const date = document.getElementById('id_date');
+    const original = date.form.dataset;
     const options = Array.from(flock.options).filter(option => option.value).map(option => option.cloneNode(true));
+    quantity.min = '1';
+    for (const field of [date, quantity]) {
+        field.setAttribute('aria-describedby', field.id + '_feedback');
+    }
+
+    function updateValidation() {
+        const selected = flock.value ? flock.selectedOptions[0].dataset : null;
+        const sameFlock = original.originalFlock === flock.value;
+        const available = selected
+            ? Number(selected.liveQuantity) + (sameFlock ? Number(original.appliedQuantity || 0) : 0)
+            : null;
+        const purchaseDate = sameFlock && date.value === original.originalDate ? '' : selected?.purchaseDate || '';
+        quantity.max = available ?? '';
+        date.min = purchaseDate;
+        const quantityError = quantity.validity.rangeOverflow
+            ? 'Mortality quantity cannot exceed the selected flock quantity (' + available + ').' : '';
+        const dateError = date.validity.rangeUnderflow
+            ? 'Mortality date cannot be before the flock purchase date (' + purchaseDate + ').' : '';
+        for (const [field, error] of [[date, dateError], [quantity, quantityError]]) {
+            field.setCustomValidity(error);
+            field.classList.toggle('is-invalid', Boolean(error));
+            document.getElementById(field.id + '_feedback').textContent = error;
+        }
+    }
     function updateFlocks() {
         const previous = flock.value;
         const matching = branch.value ? options.filter(option => option.dataset.branchId === branch.value) : [];
@@ -49,8 +80,12 @@
         matching.forEach(option => flock.appendChild(option.cloneNode(true)));
         flock.value = matching.some(option => option.value === previous) ? previous : '';
         flock.disabled = matching.length === 0;
+        updateValidation();
     }
     branch.addEventListener('change', updateFlocks);
+    flock.addEventListener('change', updateValidation);
+    date.addEventListener('input', updateValidation);
+    quantity.addEventListener('input', updateValidation);
     updateFlocks();
 })();
 </script>

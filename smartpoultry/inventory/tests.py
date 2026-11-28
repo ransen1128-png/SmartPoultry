@@ -28,6 +28,18 @@ class DistributionExpenseTests(TestCase):
     def total(self):
         return Expense.objects.filter(user=self.user).aggregate(total=Sum('amount'))['total']
 
+    def test_distribution_date_cannot_precede_purchase_date(self):
+        data = {'inventory': self.item.pk, 'branch': self.branch.pk, 'quantity': '10'}
+        endpoint = reverse('inventory-distribution-list')
+        response = self.client.post(endpoint, {**data, 'date': '2026-09-30'})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('before the inventory purchase', response.json()['date'][0])
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quantity, Decimal('100'))
+        self.assertFalse(InventoryDistribution.objects.filter(inventory=self.item).exists())
+        self.assertEqual(Expense.objects.get(inventory_purchase=self.item).amount, Decimal('2500'))
+        self.assertEqual(self.client.post(endpoint, {**data, 'date': '2026-10-01'}).status_code, 201)
+
     def test_branch_assignment_preserves_total_and_purchase_date(self):
         response=self.distribute('20')
         self.assertEqual(response.status_code,201,response.content)
@@ -67,12 +79,12 @@ class DistributionExpenseTests(TestCase):
         self.assertFalse(InventoryDistribution.objects.exists())
 
     def test_penny_rounding_does_not_create_additional_cost(self):
-        tiny=Inventory.objects.create(user=self.user,item_type='medicine',name='Tiny batch',quantity=Decimal('.02'),unit='kg',cost_per_unit=Decimal('.50'))
+        tiny=Inventory.objects.create(user=self.user,item_type='medicine',name='Tiny batch',quantity=Decimal('.02'),unit='kg',cost_per_unit=Decimal('.50'),date_added=date(2026,11,13))
         for _ in range(2):
             InventoryDistribution.objects.create(user=self.user,inventory=tiny,branch=self.branch,quantity=Decimal('.01'),date=date(2026,11,13))
         self.assertEqual(Expense.objects.filter(inventory_distribution__inventory=tiny).aggregate(total=Sum('amount'))['total'],Decimal('.01'))
         self.assertEqual(Expense.objects.get(inventory_purchase=tiny).amount,Decimal('0'))
-        half_cent=Inventory.objects.create(user=self.user,item_type='medicine',name='Half-cent batch',quantity=Decimal('.01'),unit='kg',cost_per_unit=Decimal('.50'))
+        half_cent=Inventory.objects.create(user=self.user,item_type='medicine',name='Half-cent batch',quantity=Decimal('.01'),unit='kg',cost_per_unit=Decimal('.50'),date_added=date(2026,11,13))
         distribution=InventoryDistribution.objects.create(user=self.user,inventory=half_cent,branch=self.branch,quantity=Decimal('.01'),date=date(2026,11,13))
         self.assertEqual(distribution.expense.amount,Decimal('.01'))
         self.assertEqual(Expense.objects.get(inventory_purchase=half_cent).amount,Decimal('0'))
@@ -89,7 +101,7 @@ class DistributionExpenseTests(TestCase):
         self.assertEqual(self.total(),Decimal('2500'))
 
     def test_reversing_rounded_allocations_never_creates_negative_new_expenses(self):
-        tiny=Inventory.objects.create(user=self.user,item_type='medicine',name='Rounding reversals',quantity=Decimal('.04'),unit='kg',cost_per_unit=Decimal('.49'))
+        tiny=Inventory.objects.create(user=self.user,item_type='medicine',name='Rounding reversals',quantity=Decimal('.04'),unit='kg',cost_per_unit=Decimal('.49'),date_added=date(2026,11,13))
         records=[InventoryDistribution.objects.create(user=self.user,inventory=tiny,branch=self.branch,quantity=Decimal('.01'),date=date(2026,11,13)) for _ in range(4)]
         records[0].delete();records[2].delete()
         for _ in range(2):

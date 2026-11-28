@@ -246,6 +246,40 @@ class DashboardInventoryFeedCostTests(TestCase):
 
 
 class MortalityProductionDisplayTests(TestCase):
+    def test_mortality_rejects_overcount_and_pre_purchase_date(self):
+        owner = get_user_model().objects.create_user('mortality-validation')
+        farm = Farm.objects.create(owner=owner, name='Farm', established_date=date(2025, 1, 1))
+        branch = Branch.objects.create(farm=farm, name='A')
+        flock = Flock.objects.create(user=owner, branch=branch, flock_id='01', breed='layers',
+                                     quantity=10, purchase_date=date(2025, 2, 1))
+        self.client.force_login(owner)
+        form_url = reverse('mortality_record_create')
+        api_url = reverse('mortality-list')
+        data = {'branch': branch.pk, 'flock': flock.pk, 'quantity': 10,
+                'reason': 'disease', 'date': '2025-02-01'}
+        for field, value, message in (
+            ('quantity', 11, 'selected flock quantity (10)'),
+            ('date', '2025-01-31', 'before the flock purchase date'),
+        ):
+            invalid = {**data, field: value}
+            with self.subTest(field=field):
+                form = self.client.post(form_url, invalid)
+                self.assertContains(form, message)
+                api = self.client.post(api_url, invalid)
+                self.assertEqual(api.status_code, 400)
+                self.assertIn(message, api.json()[field][0])
+        flock.refresh_from_db()
+        self.assertEqual(flock.quantity, 10)
+        self.assertFalse(MortalityRecord.objects.filter(flock=flock).exists())
+        self.assertEqual(self.client.post(api_url, data).status_code, 201)
+        flock.refresh_from_db()
+        self.assertEqual(flock.quantity, 0)
+        record = MortalityRecord.objects.get(flock=flock)
+        self.assertEqual(self.client.patch(reverse('mortality-detail', args=[record.pk]),
+            {'quantity': 9}, content_type='application/json').status_code, 200)
+        flock.refresh_from_db()
+        self.assertEqual(flock.quantity, 1)
+
     def test_production_page_shows_flock_balance_after_mortality(self):
         user = get_user_model().objects.create_user(username='mortality-production', password='password123')
         flock = Flock.objects.create(
@@ -302,6 +336,7 @@ class InventoryDistributionTests(TestCase):
             quantity=Decimal('10.00'),
             unit='kg',
             cost_per_unit=Decimal('25.00'),
+            date_added=date(2026, 10, 20),
         )
         self.client.force_login(user)
         endpoint = reverse('inventory-distribution-list')

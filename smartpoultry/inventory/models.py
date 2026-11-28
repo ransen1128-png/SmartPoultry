@@ -108,6 +108,11 @@ class InventoryDistribution(models.Model):
             inventory = Inventory.objects.select_for_update().get(pk=self.inventory_id)
             if inventory.user_id != self.user_id:
                 raise ValidationError({'inventory': 'Select an inventory item from your account.'})
+            distribution_date = self._meta.get_field('date').to_python(self.date)
+            if distribution_date < inventory.date_added:
+                raise ValidationError({
+                    'date': f'Distribution date cannot be before the inventory purchase or recorded date ({inventory.date_added:%Y-%m-%d}).'
+                })
             if self.branch.farm.owner_id != self.user_id:
                 raise ValidationError({'branch': 'Select a branch from your farm.'})
             if self.branch.status != 'active':

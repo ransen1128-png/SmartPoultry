@@ -27,6 +27,7 @@ class BranchFlockSelect(forms.Select):
             option['attrs']['data-branch-id'] = str(flock.branch_id or '')
             option['attrs']['data-product-type'] = {'layers': 'eggs', 'broilers': 'meat_ready'}.get(flock.breed, 'both')
             option['attrs']['data-purchase-date'] = flock.purchase_date.isoformat() if flock.purchase_date else ''
+            option['attrs']['data-live-quantity'] = flock.quantity
             option['attrs']['data-ready-from'] = flock.ready_from.isoformat() if flock.ready_from else ''
             option['attrs']['data-ready-until'] = flock.readiness_window_end.isoformat() if flock.readiness_window_end else ''
         return option

@@ -131,7 +131,8 @@
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label" for="distributionDate">Date distributed</label>
-                                    <input class="form-control" id="distributionDate" name="date" type="date" value="{{ today|date:'Y-m-d' }}" required>
+                                    <input class="form-control" id="distributionDate" name="date" type="date" value="{{ today|date:'Y-m-d' }}" aria-describedby="distributionDateFeedback" required>
+                                    <p id="distributionDateFeedback" class="text-danger small mt-1 mb-0" aria-live="polite"></p>
                                 </div>
                             </form>
                             <hr>
@@ -228,7 +229,9 @@
         document.getElementById('saveDistributionBtn').disabled=distributionNeedsReload || !document.querySelector('#distributionBranch option[value]:not([value=""])');
         distributionFeedback(distributionNeedsReload?'Reload this page before another distribution, and check History to confirm the previous result.':'');
         document.getElementById('distributionForm').reset();
-        document.getElementById('distributionDate').value = '{{ today|date:"Y-m-d" }}';
+        distributionDate.value = '{{ today|date:"Y-m-d" }}';
+        distributionDate.min = item?.date_added || '';
+        updateDistributionDate();
         loadDistributionHistory(selectedInventoryId);
         if(!distributionModal.classList.contains('show'))bootstrap.Modal.getOrCreateInstance(distributionModal).show();
     }
@@ -239,6 +242,16 @@
         document.querySelector('label[for="distributionQuantity"]').textContent='Quantity to distribute ('+item.unit+')';
         document.getElementById('distributionQuantity').max=item.quantity;
     }
+
+    const distributionDate = document.getElementById('distributionDate');
+    function updateDistributionDate() {
+        const error = distributionDate.validity.rangeUnderflow
+            ? 'Distribution date cannot be before the inventory purchase or recorded date (' + distributionDate.min + ').' : '';
+        distributionDate.setCustomValidity(error);
+        distributionDate.classList.toggle('is-invalid', Boolean(error));
+        document.getElementById('distributionDateFeedback').textContent = error;
+    }
+    distributionDate.addEventListener('input', updateDistributionDate);
 
     function showDistributionBlocked(message) {
         // Native notification dialogs sit above the editing window. Keep its

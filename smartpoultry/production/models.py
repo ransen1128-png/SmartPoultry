@@ -183,19 +183,28 @@ class MortalityRecord(models.Model):
         if self.quantity is not None and self.quantity <= 0:
             raise ValidationError({'quantity': 'Mortality quantity must be greater than zero.'})
 
-        if not self.flock_id or self.quantity is None:
+        if not self.flock_id:
             return
 
+        old_record = type(self).objects.filter(pk=self.pk).first() if self.pk else None
+        errors = self._purchase_date_errors(self.flock, old_record)
         available_quantity = self.flock.quantity
-        if self.pk:
-            old_record = MortalityRecord.objects.filter(pk=self.pk).select_related('flock').first()
-            if old_record and old_record.flock_quantity_applied and old_record.flock_id == self.flock_id:
-                available_quantity += old_record.quantity
+        if old_record and old_record.flock_quantity_applied and old_record.flock_id == self.flock_id:
+            available_quantity += old_record.quantity
 
-        if self.quantity > available_quantity:
-            raise ValidationError({
-                'quantity': f'Mortality quantity cannot exceed the selected flock quantity ({available_quantity}).'
-            })
+        if self.quantity is not None and self.quantity > available_quantity:
+            errors['quantity'] = f'Mortality quantity cannot exceed the selected flock quantity ({available_quantity}).'
+        if errors:
+            raise ValidationError(errors)
+
+    def _purchase_date_errors(self, flock, previous):
+        purchase_date = Flock._meta.get_field('purchase_date').to_python(flock.purchase_date)
+        date = self._meta.get_field('date').to_python(self.date)
+        if purchase_date and date and date < purchase_date and (
+            previous is None or previous.flock_id != self.flock_id or previous.date != date
+        ):
+            return {'date': f'Mortality date cannot be before the flock purchase date ({purchase_date:%Y-%m-%d}).'}
+        return {}
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -209,10 +218,11 @@ class MortalityRecord(models.Model):
                     old_flock.save(update_fields=['quantity', 'updated_at'])
 
             flock = Flock.objects.select_for_update().get(pk=self.flock_id)
+            errors = self._purchase_date_errors(flock, old_record)
             if self.quantity > flock.quantity:
-                raise ValidationError({
-                    'quantity': f'Mortality quantity cannot exceed the selected flock quantity ({flock.quantity}).'
-                })
+                errors['quantity'] = f'Mortality quantity cannot exceed the selected flock quantity ({flock.quantity}).'
+            if errors:
+                raise ValidationError(errors)
 
             flock.quantity -= self.quantity
             flock.save(update_fields=['quantity', 'updated_at'])

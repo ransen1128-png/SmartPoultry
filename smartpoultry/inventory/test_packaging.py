@@ -20,7 +20,7 @@ class InventoryPackagingTests(TestCase):
         self.client.force_login(self.user)
 
     def create(self,**changes):
-        return self.client.post(reverse('inventory-list'),{'item_type':'feed','name':'Feed','quantity':'5','unit':'sacks','package_size':'25','content_unit':'kg','cost_per_unit':'1000',**changes})
+        return self.client.post(reverse('inventory-list'),{'item_type':'feed','name':'Feed','quantity':'5','unit':'sacks','package_size':'25','content_unit':'kg','cost_per_unit':'1000','date_added':'2026-11-14',**changes})
 
     def test_sacks_and_vitamins_keep_package_count_separate_from_content(self):
         feed=self.create();self.assertEqual(feed.status_code,201,feed.content)

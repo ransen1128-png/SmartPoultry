@@ -3,7 +3,7 @@ from core.input_rules import RecordDateMixin
 from .models import BreedInformation, MortalityRecord, ProductionRecord
 
 
-class ProductionRecordSerializer(RecordDateMixin, serializers.ModelSerializer):
+class ProductionEntrySerializer(RecordDateMixin, serializers.ModelSerializer):
     def create(self,validated_data):
         from django.core.exceptions import ValidationError as ModelError
         try:return super().create(validated_data)
@@ -14,6 +14,8 @@ class ProductionRecordSerializer(RecordDateMixin, serializers.ModelSerializer):
         try:return super().update(instance,validated_data)
         except ModelError as error:raise serializers.ValidationError(error.message_dict if hasattr(error,'message_dict') else error.messages)
 
+
+class ProductionRecordSerializer(ProductionEntrySerializer):
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     sold_quantity = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     available_quantity = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
@@ -71,7 +73,7 @@ class ProductionRecordSerializer(RecordDateMixin, serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at']
 
 
-class MortalityRecordSerializer(RecordDateMixin, serializers.ModelSerializer):
+class MortalityRecordSerializer(ProductionEntrySerializer):
     flock_id_display = serializers.CharField(source='flock.flock_id', read_only=True)
     branch_name = serializers.CharField(source='branch.name', read_only=True)
 
