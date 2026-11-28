@@ -90,13 +90,23 @@ class FinancialReviewTests(TestCase):
             contact_email='farm@example.com', contact_phone='09123456789')
         branch = Branch.objects.create(farm=farm, name='A')
         dashboard = self.client.get('/dashboard/', {'branch': branch.pk, 'year': 2025, 'month': 2})
-        match = re.search(r'href="([^"]*period=monthly[^"]*)"', dashboard.content.decode())
-        self.assertIsNotNone(match)
-        report = self.client.get(unescape(match[1]))
-        self.assertEqual(report.context['selected_period'], 'monthly')
-        self.assertEqual(report.context['selected_branch'], branch)
-        self.assertContains(report, 'value="2025-02-01"')
-        self.assertContains(report, 'value="2025-02-28"')
+        for period in ('daily', 'weekly', 'monthly', 'annual'):
+            with self.subTest(period=period):
+                match = re.search(rf'href="([^"]*period={period}[^"]*)"', dashboard.content.decode())
+                self.assertIsNotNone(match)
+                report = self.client.get(unescape(match[1]))
+                self.assertEqual(report.context['selected_period'], period)
+                self.assertEqual(report.context['selected_branch'], branch)
+                if period == 'monthly':
+                    self.assertContains(report, 'value="2025-02-01"')
+                    self.assertContains(report, 'value="2025-02-28"')
+
+    def test_unsupported_dashboard_years_fall_back_to_current_date(self):
+        for year in (1, 9999):
+            response = self.client.get('/dashboard/', {'year': year, 'month': 1})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context['selected_year'], self.today.year)
+            self.assertEqual(response.context['selected_month'], self.today.month)
 
     def test_staff_view_link_requires_matching_django_admin_permission(self):
         staff = get_user_model().objects.create_user(username='financial-staff', is_staff=True)

@@ -68,6 +68,30 @@ class DatabaseStorageTests(TestCase):
         self.client.force_login(other)
         self.assertEqual(self.client.get(reverse('rooster_estimate_photo', args=[record.pk])).status_code, 404)
 
+    def test_missing_saved_photo_keeps_analysis_without_broken_preview(self):
+        user = get_user_model().objects.create_user('legacy-photo-owner')
+        available = RoosterAgeEstimate.objects.create(user=user, photo=SimpleUploadedFile('new.png', png_bytes()))
+        missing = RoosterAgeEstimate.objects.create(user=user, photo='rooster_age_estimates/missing.png')
+        self.client.force_login(user)
+        response = self.client.get(reverse('rooster_age_estimator'), {'estimate': missing.pk})
+        self.assertContains(response, 'The original photo is unavailable')
+        self.assertContains(response, reverse('rooster_estimate_photo', args=[available.pk]))
+        self.assertNotContains(response, reverse('rooster_estimate_photo', args=[missing.pk]))
+        self.assertNotContains(response, 'name="reanalyze_estimate_id"')
+        self.assertTrue(RoosterAgeEstimate.objects.filter(pk=missing.pk).exists())
+
+    def test_saved_estimates_after_the_first_page_are_accessible(self):
+        user = get_user_model().objects.create_user('paged-photo-owner')
+        RoosterAgeEstimate.objects.bulk_create([
+            RoosterAgeEstimate(user=user, photo=f'rooster_age_estimates/{number}.png') for number in range(21)
+        ])
+        self.client.force_login(user)
+        first = self.client.get(reverse('rooster_age_estimator'))
+        self.assertContains(first, 'Older estimates')
+        self.assertEqual(len(first.context['saved_estimates']), 20)
+        second = self.client.get(reverse('rooster_age_estimator'), {'page': 2})
+        self.assertEqual(len(second.context['saved_estimates']), 1)
+
 
 class NotesChangeHistoryTests(TestCase):
     """DEF-02: correcting only the notes of a record appears in Change History."""

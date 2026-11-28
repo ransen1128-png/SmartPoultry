@@ -246,6 +246,19 @@ class DashboardInventoryFeedCostTests(TestCase):
 
 
 class MortalityProductionDisplayTests(TestCase):
+    def test_mortality_records_after_the_first_page_are_accessible(self):
+        owner = get_user_model().objects.create_user('paged-mortality-owner')
+        flock = Flock.objects.create(user=owner, flock_id='01', breed='layers', quantity=100)
+        MortalityRecord.objects.bulk_create([
+            MortalityRecord(user=owner, flock=flock, quantity=1, date=date(2026, 10, 1))
+            for _ in range(51)
+        ])
+        self.client.force_login(owner)
+        first = self.client.get(reverse('mortality_records'))
+        second = self.client.get(reverse('mortality_records'), {'page': 2})
+        self.assertContains(first, 'Next page')
+        self.assertEqual((len(first.context['records']), len(second.context['records'])), (50, 1))
+
     def test_mortality_rejects_overcount_and_pre_purchase_date(self):
         owner = get_user_model().objects.create_user('mortality-validation')
         farm = Farm.objects.create(owner=owner, name='Farm', established_date=date(2025, 1, 1))

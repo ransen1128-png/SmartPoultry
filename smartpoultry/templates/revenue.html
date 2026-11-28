@@ -37,6 +37,7 @@
         <h5>Revenue Records</h5>
     </div>
     <div class="card-body">
+        <p id="revenueLoadError" class="text-danger" role="alert"></p>
         <div class="table-responsive"><table class="table table-hover">
             <thead>
                 <tr>
@@ -219,16 +220,30 @@
     }
     revenueForm.elements.branch.addEventListener('change', updateProductionChoices);
     document.getElementById('addRevenueModal').addEventListener('show.bs.modal', loadProductionStock);
+
+    async function fetchAllRevenue() {
+        const records = [];
+        let url = '/api/revenue/';
+        while (url) {
+            const response = await fetch(url, {spHandleErrors: false});
+            if (!response.ok) throw new Error('Unable to load revenue records.');
+            const data = await response.json();
+            records.push(...data.results);
+            url = data.next;
+        }
+        return records;
+    }
+
     function loadRevenue() {
-        fetch('/api/revenue/')
-            .then(response => response.json())
-            .then(data => {
+        const error = document.getElementById('revenueLoadError');
+        error.textContent = '';
+        return fetchAllRevenue()
+            .then(results => {
                 const tbody = document.getElementById('revenueBody');
                 tbody.innerHTML = '';
                 let total = 0;
-                const results = data.results || [];
                 
-                const records = (results || []).slice().sort((a, b) => {
+                const records = results.sort((a, b) => {
                     const branchA = (a.branch_name || 'Unassigned').toLowerCase();
                     const branchB = (b.branch_name || 'Unassigned').toLowerCase();
                     if (branchA !== branchB) return branchA.localeCompare(branchB);
@@ -257,6 +272,9 @@
                 
                 document.getElementById('totalRevenue').textContent = '₱' + total.toFixed(2);
                 document.getElementById('avgRevenue').textContent = '₱' + (results.length > 0 ? (total / results.length).toFixed(2) : 0);
+            })
+            .catch(() => {
+                error.textContent = 'Unable to load revenue records. Please try again.';
             });
     }
 

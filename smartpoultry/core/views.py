@@ -27,7 +27,7 @@ from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 from notifications.utils import create_activity_notification
 from .forms import MortalityRecordForm, ProductionRecordForm
 from .account_rules import may_manage_account
-from .input_rules import is_record_id
+from .input_rules import EARLIEST_RECORD, is_record_id
 from .contact_validation import PHONE_ERROR, valid_contact_phone
 from .models import Feedback, RoosterAgeEstimate, Farm, Branch
 from .age_inference import bound_estimator_requests
@@ -223,7 +223,7 @@ def dashboard(request):
     try:
         selected_year = int(request.GET.get('year', today.year))
         selected_month = int(request.GET.get('month', today.month))
-        if not 1 <= selected_year <= 9999 or not 1 <= selected_month <= 12:
+        if not EARLIEST_RECORD.year <= selected_year <= 9998 or not 1 <= selected_month <= 12:
             raise ValueError
     except (TypeError, ValueError):
         selected_year, selected_month = today.year, today.month
@@ -231,7 +231,7 @@ def dashboard(request):
     current_month_start = date(selected_year, selected_month, 1)
     month_end = current_month_start.replace(day=calendar.monthrange(selected_year, selected_month)[1])
     if selected_month == 12:
-        next_month_start = date(selected_year + 1, 1, 1) if selected_year < 9999 else date.max
+        next_month_start = date(selected_year + 1, 1, 1)
     else:
         next_month_start = date(selected_year, selected_month + 1, 1)
     previous_month_start = (current_month_start - timedelta(days=1)).replace(day=1)
@@ -406,7 +406,7 @@ def dashboard(request):
         'report_month_start': current_month_start,
         'report_month_end': today if current_month_start <= today < month_end else month_end,
         'month_options': [(month, calendar.month_name[month]) for month in range(1, 13)],
-        'year_options': reversed(range(max(earliest_year, 1), min(today.year, 9998) + 1)),
+        'year_options': reversed(range(max(earliest_year, EARLIEST_RECORD.year), min(today.year, 9998) + 1)),
         'metrics': {
             'revenue': current_revenue,
             'revenue_change': percent_change(current_revenue, previous_revenue),
@@ -1158,7 +1158,8 @@ def _present_rooster_estimate(record, number=1):
         'measurement_review_url': reverse('review_spur_measurement',args=[record.pk]),
         'original_age_prediction': analysis.get('original_age_prediction'),
         'photo_url': (reverse('rooster_estimate_photo', args=[record.pk])
-                      if record.photo and quality.get('quality') != 'unreadable' else ''),
+                      if record.photo and quality.get('quality') != 'unreadable'
+                      and record.photo.storage.exists(record.photo.name) else ''),
         'overlay': {
             'width': anatomy.get('image_width') or quality.get('width') or 0,
             'height': anatomy.get('image_height') or quality.get('height') or 0,
@@ -1413,16 +1414,21 @@ def rooster_age_estimator_view(request):
         results = [_present_rooster_estimate(record)]
         selected_age_model = (record.analysis or {}).get('age_model', 'original')
 
-    saved_estimates = (
-        RoosterAgeEstimate.objects
-        .filter(user=request.user)
-        .exclude(photo='')
-        [:20]
-    )
+    saved_estimates = Paginator(
+        RoosterAgeEstimate.objects.filter(user=request.user).exclude(photo='').order_by('-created_at', '-pk'), 20,
+    ).get_page(request.GET.get('page'))
+    if saved_estimates:
+        storage = saved_estimates[0].photo.storage
+        names = [saved.photo.name for saved in saved_estimates]
+        available_photos = (storage.existing_names(names) if hasattr(storage, 'existing_names')
+                            else {name for name in names if storage.exists(name)})
+    else:
+        available_photos = set()
 
     from core.estimator_subject import verify_subject
     for saved in saved_estimates:
         data = saved.analysis or {}
+        saved.photo_available = saved.photo.name in available_photos and (data.get('image_quality') or {}).get('quality') != 'unreadable'
         checked = verify_subject(data.get('chicken_detection') or {}, data.get('anatomy') or {})
         saved.subject_verified = checked['accepted']
         saved.display_age = saved.estimated_age_range if checked['accepted'] else 'Insufficient evidence'
@@ -1592,7 +1598,10 @@ def production_record_delete(request, record_id):
 def mortality_records_view(request):
     """Mortality records page."""
     from production.models import MortalityRecord
-    records = MortalityRecord.objects.select_related('flock').filter(user=request.user).exclude(flock__status='inactive').exclude(branch__status='inactive').exclude(flock__branch__status='inactive')[:50]
+    records = MortalityRecord.objects.select_related('flock', 'branch').filter(user=request.user).exclude(
+        flock__status='inactive').exclude(branch__status='inactive').exclude(flock__branch__status='inactive').order_by(
+        'branch__name', '-date', '-created_at', '-pk')
+    records = Paginator(records, 50).get_page(request.GET.get('page'))
     return render(request, 'mortality_records.html', {'records': records})
 
 

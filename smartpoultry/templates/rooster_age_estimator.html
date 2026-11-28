@@ -75,7 +75,7 @@
 <section class="rooster-results" id="latest-results">
     <h2 class="section-heading">{% if viewing_saved %}Saved Analysis{% else %}Latest Result{% endif %}</h2>
     {% if viewing_saved %}
-        <p class="alert alert-info">You are viewing a saved analysis. Refreshing this page displays the saved predictions; use “Analyze again” to run the current models.</p>
+        <p class="alert alert-info">You are viewing a saved analysis.</p>
     {% endif %}
     {% for result in results %}
         <article class="panel-card rooster-result-card">
@@ -104,6 +104,8 @@
                 {% if result.overlay.width and result.overlay.height and result.analysis_mode != 'age_only' %}
                     <label class="poultry-overlay-toggle"><input type="checkbox" checked data-overlay-target="anatomyOverlay{{ result.id }}"> Show predicted boxes, spur outlines and visible centerlines</label>
                 {% endif %}
+            {% elif viewing_saved %}
+                <p class="text-muted">The original photo is unavailable. You can still view this saved analysis.</p>
             {% endif %}
             <p>These are model predictions. Detections can be incorrect; length describes the visible outline in the photo. Age accuracy on independent chickens is not established.</p>
             {% if result.api_spur_assistance.status == 'error' or result.api_spur_assistance.status == 'unconfigured' %}
@@ -144,7 +146,7 @@
                 <dt>Image quality:</dt>
                 <dd>{{ result.image_assessment }}</dd>
             </dl>
-            {% if result.subject_verification.accepted %}<p><a class="btn btn-outline-primary" href="{{ result.measurement_review_url }}">Review outline, base and tip</a></p>{% endif %}
+            {% if result.subject_verification.accepted and result.photo_url %}<p><a class="btn btn-outline-primary" href="{{ result.measurement_review_url }}">Review outline, base and tip</a></p>{% endif %}
             {% if result.reviewed_measurement %}
                 <p><strong>User-marked base:</strong> {{ result.reviewed_measurement.base }}
                 <strong>Tip:</strong> {{ result.reviewed_measurement.tip }}. Model detections remain separate.</p>
@@ -196,19 +198,19 @@
 </section>
 {% endif %}
 
-<section class="rooster-saved estimator-saved">
+<section class="rooster-saved estimator-saved" id="saved-estimates">
     <div class="section-heading-row">
         <h2 class="section-heading"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>Saved Estimates</h2>
-        <span>{{ saved_estimates|length }} estimate{{ saved_estimates|length|pluralize }}</span>
+        <span>{{ saved_estimates.paginator.count }} estimate{{ saved_estimates.paginator.count|pluralize }}</span>
     </div>
     <div class="panel-card rooster-saved-list">
         {% for estimate in saved_estimates %}
             <article class="rooster-saved-item">
                 <div class="rooster-saved-photo">
-                    {% if estimate.photo and estimate.analysis.image_quality.quality != 'unreadable' %}
+                    {% if estimate.photo_available %}
                         <img src="{% url 'rooster_estimate_photo' estimate.pk %}" alt="{{ estimate.photo_name|default:'Rooster photo' }}" loading="lazy" decoding="async">
                     {% else %}
-                        <i class="bi bi-image"></i>
+                        <i class="bi bi-image" role="img" aria-label="Photo unavailable"></i>
                     {% endif %}
                 </div>
                 <div class="saved-estimate-content">
@@ -221,12 +223,19 @@
                     <p>{% if not estimate.subject_verified %}{{ estimate.display_observations }}{% elif estimate.quick_analysis %}Quick age estimate; spur outline and length measurements were not run.{% elif estimate.spur_measured %}Visible spur length estimated from the photo.{% else %}Spur length was not measured.{% endif %}{% if estimate.subject_verified %} Model prediction; age accuracy on unseen chickens is not established.{% endif %}</p>
                 </div>
                 <div class="saved-estimate-date"><i class="bi bi-calendar3" aria-hidden="true"></i><time datetime="{{ estimate.created_at|date:'c' }}">{{ estimate.created_at|date:"M d, Y h:i A" }}</time></div>
-                <a class="btn btn-outline-primary btn-sm saved-estimate-details" href="?estimate={{ estimate.pk }}#latest-results" aria-label="View Details for {{ estimate.photo_name|default:'saved estimate' }}">View Details <i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></a>
+                <a class="btn btn-outline-primary btn-sm saved-estimate-details" href="?estimate={{ estimate.pk }}{% if saved_estimates.has_previous %}&amp;page={{ saved_estimates.number }}{% endif %}#latest-results" aria-label="View Details for {{ estimate.photo_name|default:'saved estimate' }}">View Details <i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></a>
             </article>
         {% empty %}
             <div class="estimator-empty"><i class="bi bi-folder" aria-hidden="true"></i><strong>No rooster age estimates saved yet.</strong><p>Your saved results will appear here after an analysis.</p></div>
         {% endfor %}
     </div>
+    {% if saved_estimates.has_other_pages %}
+        <nav class="d-flex align-items-center justify-content-center flex-wrap gap-2 mt-3" aria-label="Saved estimate pages">
+            {% if saved_estimates.has_previous %}<a class="btn btn-sm btn-outline-primary" href="?page={{ saved_estimates.previous_page_number }}#saved-estimates">Newer estimates</a>{% endif %}
+            <span>Page {{ saved_estimates.number }} of {{ saved_estimates.paginator.num_pages }}</span>
+            {% if saved_estimates.has_next %}<a class="btn btn-sm btn-outline-primary" href="?page={{ saved_estimates.next_page_number }}#saved-estimates">Older estimates</a>{% endif %}
+        </nav>
+    {% endif %}
 </section>
 {% endblock %}
 

@@ -212,10 +212,10 @@
     <div class="panel-card">
         <div class="panel-title">Reports</div>
         <div class="report-grid">
-            <a href="{% url 'reports' %}?period=daily#reportPeriods"><i class="bi bi-file-earmark-text"></i><span>Daily Report</span></a>
-            <a href="{% url 'reports' %}?period=weekly#reportPeriods"><i class="bi bi-file-earmark-bar-graph"></i><span>Weekly Report</span></a>
+            <a href="{% url 'reports' %}?period=daily{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}#reportPeriods"><i class="bi bi-file-earmark-text"></i><span>Daily Report</span></a>
+            <a href="{% url 'reports' %}?period=weekly{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}#reportPeriods"><i class="bi bi-file-earmark-bar-graph"></i><span>Weekly Report</span></a>
             <a href="{% url 'reports' %}?period=monthly&amp;start={{ report_month_start|date:'Y-m-d' }}&amp;end={{ report_month_end|date:'Y-m-d' }}{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}#reportPeriods"><i class="bi bi-file-earmark-spreadsheet"></i><span>Monthly Report</span></a>
-            <a href="{% url 'reports' %}?period=annual#reportPeriods"><i class="bi bi-file-earmark-pdf"></i><span>Annual Report</span></a>
+            <a href="{% url 'reports' %}?period=annual{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}#reportPeriods"><i class="bi bi-file-earmark-pdf"></i><span>Annual Report</span></a>
         </div>
     </div>
 </section>

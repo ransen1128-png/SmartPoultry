@@ -33,6 +33,9 @@ class DatabaseStorage(Storage):
     def exists(self, name):
         return self._files().filter(name=name).exists()
 
+    def existing_names(self, names):
+        return set(self._files().filter(name__in=names).values_list('name', flat=True))
+
     def delete(self, name):
         self._files().filter(name=name).delete()
 
