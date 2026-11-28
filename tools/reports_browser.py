@@ -52,7 +52,7 @@ class ReportsBrowserCase(NovemberExpenseBrowserCase):
 
     def generate_monthly_report(self):
         with self.page.expect_response(
-            lambda response: response.url.endswith('/api/reports/') and response.request.method == 'POST',
+            lambda response: response.url.endswith('/api/reports/generate/') and response.request.method == 'POST',
         ) as saved:
             self.page.get_by_role('button', name='Monthly', exact=True).click()
         self.assertEqual(saved.value.status, 201, saved.value.text())

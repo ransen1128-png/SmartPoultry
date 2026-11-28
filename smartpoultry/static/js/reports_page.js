@@ -2,8 +2,8 @@
     const getCookie = name => document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith(name + '='))?.slice(name.length + 1) || '';
     const error = document.getElementById('generatedReportError');
     const periods = [...document.querySelectorAll('[data-report-period]')];
-    const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    const displayDate = value => new Date(value.length === 10 ? value + 'T00:00:00' : value).toLocaleDateString();
+    const reportDate = new Intl.DateTimeFormat(undefined, {timeZone: 'Asia/Manila'});
+    const displayDate = value => reportDate.format(new Date(value));
     async function loadReports() {
         const reports = [];
         let url = '/api/reports/';
@@ -37,16 +37,10 @@
         if (periods.some(button => button.disabled)) return;
         error.textContent = '';
         periods.forEach(button => button.disabled = true);
-        const today = new Date();
-        let start = new Date(today);
-        if (type === 'weekly') start.setDate(start.getDate() - 6);
-        if (type === 'monthly') start = new Date(today.getFullYear(), today.getMonth(), 1);
-        if (type === 'annual') start = new Date(today.getFullYear(), 0, 1);
         try {
-            const response = await fetch('/api/reports/', {
+            const response = await fetch('/api/reports/generate/', {
                 method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
-                body: JSON.stringify({report_type: type, title: `${type.charAt(0).toUpperCase() + type.slice(1)} Report - ${today.toLocaleDateString()}`,
-                    start_date: localDate(start), end_date: localDate(today), summary: 'Auto-generated report'}),
+                body: JSON.stringify({report_type: type}),
             });
             if (!response.ok) throw new Error('Unable to generate report. Please try again.');
             await response.json();

@@ -138,8 +138,19 @@
                         <td>{% if summary.profit >= 0 %}<span class="text-success">&#8369;{{ summary.profit|floatformat:2 }}</span>{% else %}<span class="text-danger">&#8369;{{ summary.profit|floatformat:2 }}</span>{% endif %}</td>
                     </tr>
                     {% empty %}
+                    {% if not unassigned_summary %}
                     <tr><td colspan="6" class="text-center">No branches found.</td></tr>
+                    {% endif %}
                     {% endfor %}
+                    {% if unassigned_summary %}
+                    <tr class="table-light" id="unassignedBranchTotals">
+                        <th scope="row">Unassigned farm activity</th>
+                        <td>—</td><td>—</td>
+                        <td>&#8369;{{ unassigned_summary.expense_total|floatformat:2 }}</td>
+                        <td>&#8369;{{ unassigned_summary.revenue_total|floatformat:2 }}</td>
+                        <td>&#8369;{{ unassigned_summary.profit|floatformat:2 }}</td>
+                    </tr>
+                    {% endif %}
                 </tbody>
             </table>
         </div>

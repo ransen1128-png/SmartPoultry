@@ -290,6 +290,20 @@ def dashboard(request):
         'amount',
     )
     current_profit = current_revenue - current_expenses
+    unassigned_summary = None
+    if not selected_branch:
+        unassigned_expenses = decimal_sum(
+            records_for_period(Expense, current_month_start, next_month_start, branch__isnull=True), 'amount',
+        )
+        unassigned_revenue = decimal_sum(
+            records_for_period(Revenue, current_month_start, next_month_start, branch__isnull=True), 'total_amount',
+        )
+        if unassigned_expenses or unassigned_revenue:
+            unassigned_summary = {
+                'expense_total': unassigned_expenses,
+                'revenue_total': unassigned_revenue,
+                'profit': unassigned_revenue - unassigned_expenses,
+            }
     previous_profit = previous_revenue - previous_expenses
     feed_cost = decimal_sum(
         records_for_period(Expense, current_month_start, next_month_start, expense_type='feed'),
@@ -412,6 +426,7 @@ def dashboard(request):
             'feed': feed_values,
         },
         'branch_summaries': branch_summaries,
+        'unassigned_summary': unassigned_summary,
     }
     return render(request, 'dashboard.html', context)
 

@@ -1,9 +1,12 @@
 import csv
+from datetime import timedelta
 
 from django.http import HttpResponse
-from rest_framework import viewsets
+from django.utils import timezone
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from .models import Report
 from .serializers import ReportSerializer
 
@@ -19,10 +22,31 @@ class ReportViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+    @action(detail=False, methods=['post'])
+    def generate(self, request):
+        """Generate a standard report using the farm's calendar date."""
+        period = request.data.get('report_type')
+        if period not in ('daily', 'weekly', 'monthly', 'annual'):
+            return Response({'report_type': 'Choose Daily, Weekly, Monthly or Annual.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        today = timezone.localdate(timezone=timezone.get_default_timezone())
+        if period == 'weekly':
+            start = today - timedelta(days=6)
+        elif period == 'monthly':
+            start = today.replace(day=1)
+        elif period == 'annual':
+            start = today.replace(month=1, day=1)
+        else:
+            start = today
+        report = Report.objects.create(
+            user=request.user, report_type=period, title=f'{period.title()} Report - {today:%m/%d/%Y}',
+            start_date=start, end_date=today, summary='Auto-generated report',
+        )
+        return Response(self.get_serializer(report).data, status=status.HTTP_201_CREATED)
+
     @action(detail=False,methods=['get'],url_path='branch-expenses')
     def branch_expenses(self,request):
         from .branch_analysis import expense_report
-        from rest_framework.response import Response
         report,rows=expense_report(request)
         if request.query_params.get('export')!='csv': return Response(report)
         response=HttpResponse(content_type='text/csv')
@@ -39,7 +63,6 @@ class ReportViewSet(viewsets.ModelViewSet):
     @action(detail=False,methods=['get'],url_path='feed-usage')
     def feed_usage(self,request):
         from .branch_analysis import feed_report
-        from rest_framework.response import Response
         return Response(feed_report(request))
 
     @action(detail=True, methods=['get'])

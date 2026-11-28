@@ -7,7 +7,7 @@ async function loadFlocks() {
         current.replaceChildren();history.replaceChildren();
         for(const flock of records) {
             const body=flock.in_history?history:current,tr=body.insertRow();
-            [flock.branch_name || 'Unassigned',flock.flock_id,flock.breed,flock.quantity,flock.in_history?flock.history_reason:flock.status,flock.acquisition_source_display,flock.acquisition_source==='unknown'?'Not recorded':'₱'+Number(flock.purchase_total).toFixed(2),flock.date_added].forEach(value=>tr.insertCell().textContent=value);
+            [flock.branch_name || 'Unassigned',flock.flock_id,flock.breed,flock.quantity,flock.in_history?flock.history_reason:flock.status,flock.acquisition_source_display,flock.acquisition_source==='unknown'?'Not recorded':'₱'+Number(flock.purchase_total).toFixed(2),flock.purchase_date || '—',flock.date_added].forEach(value=>tr.insertCell().textContent=value);
             const actions=tr.insertCell();actions.className='flock-actions-cell';
             const group=document.createElement('div');group.className='flock-actions';group.setAttribute('role','group');group.setAttribute('aria-label','Actions for flock '+flock.flock_id);actions.append(group);
             const edit=document.createElement('button');edit.type='button';edit.className='btn btn-sm flock-action-edit';
@@ -21,7 +21,7 @@ async function loadFlocks() {
                 remove.append(deleteIcon,document.createTextNode('Delete'));remove.addEventListener('click',()=>confirmDeleteFlock(flock.id,flock.flock_id));group.append(remove);
             }
         }
-        for(const [body,message] of [[current,'No current flocks.'],[history,'No completed flocks yet.']])if(!body.rows.length){const cell=body.insertRow().insertCell();cell.colSpan=11;cell.textContent=message;}
+        for(const [body,message] of [[current,'No current flocks.'],[history,'No completed flocks yet.']])if(!body.rows.length){const cell=body.insertRow().insertCell();cell.colSpan=12;cell.textContent=message;}
         document.getElementById('flockHistoryBtn').textContent='History ('+records.filter(row=>row.in_history).length+')';
     } catch(error){showMessageDialog(error.message,'Flocks');}
 }

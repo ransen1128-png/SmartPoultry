@@ -1,7 +1,8 @@
 import csv
 import io
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -28,11 +29,16 @@ class ReportWorkflowTests(TestCase):
                   'monthly': self.end.replace(day=1), 'annual': self.end.replace(month=1, day=1)}
         for period, start in starts.items():
             with self.subTest(period=period):
-                created = self.client.post('/api/reports/', {'report_type': period, 'title': period + ' report',
-                    'start_date': str(start), 'end_date': str(self.end)}, format='json')
+                # UTC is still November 21 when it is November 22 on the farm.
+                instant = datetime(2026, 11, 21, 16, 30, tzinfo=timezone.utc)
+                with patch('reports.views.timezone.now', return_value=instant):
+                    created = self.client.post('/api/reports/generate/', {'report_type': period,
+                        'title': 'Wrong browser date', 'start_date': '2026-10-31', 'end_date': '2026-11-21'}, format='json')
                 self.assertEqual(created.status_code, 201)
                 report = Report.objects.get(pk=created.data['id'])
                 self.assertEqual(report.user, self.owner)
+                self.assertEqual((report.start_date, report.end_date), (start, self.end))
+                self.assertEqual(report.title, f'{period.title()} Report - 11/22/2026')
                 downloaded = self.client.get(f'/api/reports/{report.pk}/download/')
                 self.assertEqual(downloaded.status_code, 200)
                 self.assertIn('attachment;', downloaded['Content-Disposition'])

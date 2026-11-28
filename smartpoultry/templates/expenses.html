@@ -212,9 +212,11 @@
                 loadReturnExpenses(allRecords);
                 const total = allRecords.reduce((sum, expense) => sum + Number(expense.amount), 0);
 
-                const records = allRecords.filter(expense => !isReturnExpense(expense) && !(expense.branch == null && (expense.inventory_purchase || expense.category === 'inventory'))).sort((a, b) => {
-                    const branchA = (a.branch_name || 'Unassigned').toLowerCase();
-                    const branchB = (b.branch_name || 'Unassigned').toLowerCase();
+                const isUnassignedInventory = expense => expense.branch == null && (expense.inventory_purchase || expense.category === 'inventory');
+                const groupName = expense => isUnassignedInventory(expense) ? 'Unassigned inventory costs' : (expense.branch_name || 'Unassigned');
+                const records = allRecords.filter(expense => !isReturnExpense(expense) && (!isUnassignedInventory(expense) || Number(expense.amount) !== 0)).sort((a, b) => {
+                    const branchA = groupName(a).toLowerCase();
+                    const branchB = groupName(b).toLowerCase();
                     if (branchA !== branchB) return branchA.localeCompare(branchB);
                     return new Date(b.date) - new Date(a.date);
                 });
@@ -222,14 +224,14 @@
                 let currentBranch = null;
                 records.forEach(expense => {
                     const branchName = expense.branch_name || 'Unassigned';
-                    if (currentBranch !== branchName) {
-                        currentBranch = branchName;
+                    if (currentBranch !== groupName(expense)) {
+                        currentBranch = groupName(expense);
                         const branchRow = tbody.insertRow();
                         branchRow.className = 'table-light';
                         const branchCell = branchRow.insertCell();
                         branchCell.colSpan = 9;
                         branchCell.className = 'fw-bold text-uppercase small text-muted';
-                        branchCell.textContent = branchName;
+                        branchCell.textContent = currentBranch;
                     }
 
                     const row = document.createElement('tr');
@@ -250,7 +252,7 @@
                     deleteButton.addEventListener('click', () => {
                         confirmDeleteExpense(expense.id, expense.description);
                     });
-                    if (expense.inventory_purchase || expense.inventory_distribution || expense.flock_purchase) {
+                    if (isUnassignedInventory(expense) || expense.inventory_purchase || expense.inventory_distribution || expense.flock_purchase) {
                         const source=document.createElement('span');source.className='expense-source-badge';
                         source.textContent=expense.flock_purchase ? 'Flock Purchase' : (expense.distribution_reversed_at ? 'Reversed Distribution' : (expense.inventory_distribution ? 'Inventory Distribution' : 'Remaining Inventory Purchase'));
                         actionsCell.append(source);

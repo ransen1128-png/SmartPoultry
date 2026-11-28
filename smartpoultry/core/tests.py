@@ -219,6 +219,9 @@ class DashboardInventoryFeedCostTests(TestCase):
             self.assertEqual(response.context['metrics']['feed_cost'], Decimal('5250'))
             self.assertEqual(response.context['metrics']['inventory_feed_cost'], Decimal('4000') if distributed else Decimal('5000'))
             self.assertEqual(response.context['metrics']['expenses'], Decimal('5450'))
+            self.assertEqual(response.context['unassigned_summary']['expense_total'],
+                             Decimal('4200') if distributed else Decimal('5200'))
+            self.assertContains(response, 'Unassigned farm activity')
             self.assertEqual(response.context['chart_data']['feed'][-1], 5250.)
             self.assertNotContains(response, 'in inventory feed purchases')
         item.refresh_from_db()
@@ -236,6 +239,7 @@ class DashboardInventoryFeedCostTests(TestCase):
         response = self.client.get(reverse('dashboard'), {'branch': self.branch.pk, 'month': 11, 'year': 2026})
         self.assertEqual(response.context['metrics']['feed_cost'], 0)
         self.assertEqual(response.context['metrics']['inventory_feed_cost'], Decimal('500'))
+        self.assertIsNone(response.context['unassigned_summary'])
         self.assertContains(response, 'Undistributed feed cost:')
         self.assertContains(response, 'View farm-wide feed cost')
         self.assertContains(response, 'month=11&amp;year=2026')
