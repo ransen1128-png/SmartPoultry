@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.core.exceptions import ValidationError
 from core.models import Farm,Branch
 from flocks.models import Flock
+from notifications.models import Notification
 from production.models import ProductionRecord,MortalityRecord
 from revenue.models import Revenue
 
@@ -103,6 +104,19 @@ class BroilerHistoryTests(TestCase):
         self.flock.quantity=0;self.flock.save()
         self.assertEqual(self.client.delete(reverse('flock-detail',args=[self.flock.pk])).status_code,400)
         self.assertTrue(Flock.objects.filter(pk=self.flock.pk).exists())
+
+    def test_add_flock_requires_a_positive_quantity_in_the_form_and_api(self):
+        page = self.client.get(reverse('flocks'))
+        self.assertContains(page, 'id="flockQuantity" name="quantity" min="1" step="1"')
+        notices = Notification.objects.filter(user=self.user)
+        original_count = notices.count()
+        response = self.client.post(reverse('flock-list'), {
+            'branch': self.branch.pk, 'breed': 'layers', 'quantity': 0, 'status': 'active',
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('at least 1 chicken', response.json()['quantity'][0])
+        self.assertEqual(Flock.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(notices.count(), original_count)
 
     def test_historical_production_is_not_silently_recounted(self):
         ProductionRecord.objects.bulk_create([ProductionRecord(user=self.user,branch=self.branch,flock=self.flock,product_type='meat_ready',quantity=30,unit='units',date=date(2026,11,13))])

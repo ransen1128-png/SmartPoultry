@@ -13,6 +13,7 @@ from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db.models import Count, Min, Q, Sum
 from django.db.models.functions import TruncMonth
@@ -228,6 +229,7 @@ def dashboard(request):
         selected_year, selected_month = today.year, today.month
 
     current_month_start = date(selected_year, selected_month, 1)
+    month_end = current_month_start.replace(day=calendar.monthrange(selected_year, selected_month)[1])
     if selected_month == 12:
         next_month_start = date(selected_year + 1, 1, 1) if selected_year < 9999 else date.max
     else:
@@ -396,6 +398,8 @@ def dashboard(request):
         'selected_branch': selected_branch,
         'selected_month': selected_month,
         'selected_year': selected_year,
+        'report_month_start': current_month_start,
+        'report_month_end': today if current_month_start <= today < month_end else month_end,
         'month_options': [(month, calendar.month_name[month]) for month in range(1, 13)],
         'year_options': reversed(range(max(earliest_year, 1), min(today.year, 9998) + 1)),
         'metrics': {
@@ -1469,7 +1473,19 @@ def reports_view(request):
     period = request.GET.get('period')
     if period not in {'daily', 'weekly', 'monthly', 'annual'}:
         period = None
-    return render(request, 'reports.html',{'branches':Branch.objects.filter(farm__owner=request.user),'today':timezone.localdate(),
+    branches = Branch.objects.filter(farm__owner=request.user)
+    today = timezone.localdate()
+    branch = request.GET.get('branch')
+    selected_branch = branches.filter(pk=branch).first() if is_record_id(branch) else None
+    try:
+        start = date.fromisoformat(request.GET.get('start', ''))
+        end = date.fromisoformat(request.GET.get('end', ''))
+        if end < start:
+            raise ValueError
+    except ValueError:
+        start, end = today.replace(day=1), today
+    return render(request, 'reports.html',{'branches':branches, 'selected_branch':selected_branch,
+        'report_start':start, 'report_end':end,
         'age_evaluation_status':age_evaluation_status(), 'selected_period': period})
 
 
@@ -1775,5 +1791,6 @@ def notifications_page(request):
     """User notifications page."""
     from notifications.models import Notification
     ensure_month_end_forecast_notification(request.user)
-    notifications = Notification.objects.filter(user=request.user)[:50]
-    return render(request, 'notifications_page.html', {'notifications': notifications})
+    notifications = Notification.objects.filter(user=request.user).order_by('-created_at', '-pk')
+    page = Paginator(notifications, 50).get_page(request.GET.get('page'))
+    return render(request, 'notifications_page.html', {'notifications': page})

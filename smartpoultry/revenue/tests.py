@@ -36,13 +36,22 @@ class ProductionSalesTests(TestCase):
         self.assertNotContains(page,'Production Sales History')
 
     def test_overselling_and_invalid_values_do_not_create_revenue(self):
-        for amount in ('101','0','-1'):
+        for amount in ('101','0','-1','0.50'):
             self.assertEqual(self.sale(amount).status_code,400)
         self.assertEqual(Revenue.objects.count(),0)
         self.assertEqual(self.production.available_quantity,100)
         self.assertEqual(self.sale('100').status_code,201)
         self.assertEqual(self.client.get(reverse('revenue-available-production')).json(),[])
         self.assertEqual(self.sale('1').status_code,400)
+
+    def test_fractional_egg_order_leaves_stock_unchanged(self):
+        order = self.client.post(reverse('revenue-order'), {
+            'buyer_name': 'Buyer', 'date': '2026-11-12',
+            'items': [{'production': self.production.pk, 'quantity': '0.50', 'price_per_unit': '5'}],
+        }, content_type='application/json')
+        self.assertEqual(order.status_code, 400)
+        self.assertIn('whole number of eggs', order.json()['items']['1']['quantity'][0])
+        self.assertEqual(self.production.available_quantity, 100)
 
     def test_edit_delete_sale_updates_availability_and_protects_production(self):
         self.sale('30');sale=Revenue.objects.get()

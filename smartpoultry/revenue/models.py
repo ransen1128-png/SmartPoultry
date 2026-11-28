@@ -55,7 +55,10 @@ class Revenue(models.Model):
                 flock=Flock.objects.select_for_update(of=('self',)).get(pk=production.flock_id)
                 if production.user_id != self.user_id:
                     raise ValidationError({'production': 'Select production from your account.'})
-                if production.product_type!='eggs':
+                if production.product_type == 'eggs':
+                    if self.quantity % 1 and (previous is None or previous.quantity != self.quantity):
+                        raise ValidationError({'quantity': 'Enter a whole number of eggs.'})
+                else:
                     flock.validate_broiler_ready(self.date)
                 editing_auto_sold=previous is not None and flock.status=='sold' and flock.auto_sold
                 if (flock.status != 'active' and not editing_auto_sold) or (production.branch_id and production.branch.status != 'active'):

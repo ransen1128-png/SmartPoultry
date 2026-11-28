@@ -43,8 +43,24 @@ class ProductionRecord(models.Model):
             raise ValidationError({'egg_size':'Egg size applies only to egg production.'})
         if self.quantity is not None and self.quantity<=0:
             raise ValidationError({'quantity':'Production quantity must be greater than zero.'})
-        desired=self.bird_count()
         previous=type(self).objects.filter(pk=self.pk).first() if self.pk else None
+        errors = {}
+        if self.product_type == 'eggs' and self.quantity is not None:
+            quantity = Decimal(str(self.quantity))
+            if quantity != quantity.to_integral_value() and (
+                previous is None or previous.product_type != 'eggs' or previous.quantity != quantity
+            ):
+                errors['quantity'] = 'Enter a whole number of eggs.'
+        if self.flock_id and self.flock.purchase_date and self.date:
+            record_date = self._meta.get_field('date').to_python(self.date)
+            purchase_date = Flock._meta.get_field('purchase_date').to_python(self.flock.purchase_date)
+            if record_date < purchase_date and (
+                previous is None or previous.flock_id != self.flock_id or previous.date != record_date
+            ):
+                errors['date'] = f'Production date cannot be before the flock purchase date ({purchase_date:%Y-%m-%d}).'
+        if errors:
+            raise ValidationError(errors)
+        desired=self.bird_count()
         if self.product_type=='meat_ready' and self.flock_id and (previous is None or any(getattr(self,f)!=getattr(previous,f) for f in ('flock_id','product_type','date','quantity'))):
             self.flock.validate_broiler_ready(self.date)
         if desired and (previous is None or previous.birds_removed):

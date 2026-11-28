@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 import re
+from html import unescape
 from pathlib import Path
 import unittest
 
@@ -58,6 +59,19 @@ class FinancialReviewTests(TestCase):
         result = self.client.get('/dashboard/')
         self.assertEqual(result.context['metrics']['mortality_rate'], 0)
         self.assertContains(result, 'data-has-mortality="false"')
+
+    def test_monthly_report_shortcut_keeps_dashboard_filters(self):
+        farm = Farm.objects.create(owner=self.owner, name='Farm', established_date=self.today,
+            contact_email='farm@example.com', contact_phone='09123456789')
+        branch = Branch.objects.create(farm=farm, name='A')
+        dashboard = self.client.get('/dashboard/', {'branch': branch.pk, 'year': 2025, 'month': 2})
+        match = re.search(r'href="([^"]*period=monthly[^"]*)"', dashboard.content.decode())
+        self.assertIsNotNone(match)
+        report = self.client.get(unescape(match[1]))
+        self.assertEqual(report.context['selected_period'], 'monthly')
+        self.assertEqual(report.context['selected_branch'], branch)
+        self.assertContains(report, 'value="2025-02-01"')
+        self.assertContains(report, 'value="2025-02-28"')
 
     def test_staff_view_link_requires_matching_django_admin_permission(self):
         staff = get_user_model().objects.create_user(username='financial-staff', is_staff=True)

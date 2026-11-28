@@ -25,5 +25,16 @@
             </li>
         {% endfor %}
     </ul>
+    {% if notifications.has_other_pages %}
+        <nav class="d-flex flex-wrap align-items-center justify-content-center gap-2 mt-3" aria-label="Notification pages">
+            {% if notifications.has_previous %}
+                <a class="btn btn-sm btn-outline-primary" rel="prev" href="?page={{ notifications.previous_page_number }}">Newer notifications</a>
+            {% endif %}
+            <span>Page {{ notifications.number }} of {{ notifications.paginator.num_pages }}</span>
+            {% if notifications.has_next %}
+                <a class="btn btn-sm btn-outline-primary" rel="next" href="?page={{ notifications.next_page_number }}">Older notifications</a>
+            {% endif %}
+        </nav>
+    {% endif %}
 </div>
 {% endblock %}

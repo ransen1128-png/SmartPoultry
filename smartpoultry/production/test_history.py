@@ -24,6 +24,25 @@ class ProductionHistoryTests(TestCase):
     def ids(self,response,key):
         return {row.pk for row in response.context[key]}
 
+    def test_production_rejects_eggs_before_purchase_and_fractional_counts(self):
+        Flock.objects.filter(pk=self.flock.pk).update(purchase_date=date(2026, 11, 1))
+        data = {'branch': self.branch.pk, 'flock': self.flock.pk, 'product_type': 'eggs',
+                'egg_size': 'large', 'quantity': '0.5', 'date': '2026-10-31'}
+        form = self.client.post(reverse('production_record_create'), data)
+        self.assertIn('purchase date', form.context['form'].errors['date'][0])
+        self.assertIn('whole number of eggs', form.context['form'].errors['quantity'][0])
+        api = self.client.post(reverse('production-list'), data)
+        self.assertEqual(api.status_code, 400)
+        self.assertEqual(set(api.json()), {'date', 'quantity'})
+        self.assertEqual(ProductionRecord.objects.count(), 1)
+
+    def test_unchanged_legacy_date_and_egg_count_allow_other_corrections(self):
+        Flock.objects.filter(pk=self.flock.pk).update(purchase_date=date(2026, 11, 2))
+        ProductionRecord.objects.filter(pk=self.batch.pk).update(quantity=Decimal('19.5'))
+        response = self.client.patch(reverse('production-detail', args=[self.batch.pk]),
+                                     {'notes': 'Legacy correction'}, content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+
     def test_unsold_and_partially_sold_stay_current_until_last_sale(self):
         page=self.client.get(reverse('production_records'))
         self.assertEqual(self.ids(page,'records'),{self.batch.pk})

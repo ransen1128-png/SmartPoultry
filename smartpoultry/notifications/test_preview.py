@@ -31,6 +31,20 @@ class NotificationPreviewTests(TestCase):
         self.assertEqual(self.client.get(reverse('notification_preview')).json(),{'unread_count':0,'results':[]})
         self.assertEqual(self.client.post(reverse('notification_preview')).status_code,405)
 
+    def test_notification_page_includes_older_entries_and_keeps_owner_scope(self):
+        Notification.objects.bulk_create([
+            Notification(user=self.user, title=f'Farm update {index}') for index in range(51)
+        ] + [Notification(user=self.other, title='Another account alert')])
+        url = reverse('notifications_page')
+        first = self.client.get(url)
+        self.assertEqual(len(first.context['notifications']), 50)
+        self.assertContains(first, 'Older notifications')
+        self.assertNotContains(first, 'Farm update 0')
+        older = self.client.get(url, {'page': 2})
+        self.assertEqual([item.title for item in older.context['notifications']], ['Farm update 0'])
+        self.assertContains(older, 'Newer notifications')
+        self.assertNotContains(older, 'Another account alert')
+
     def test_anonymous_preview_requires_login(self):
         self.client.logout()
         response=self.client.get(reverse('notification_preview'))

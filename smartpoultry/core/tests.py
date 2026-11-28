@@ -1086,8 +1086,11 @@ class ReportDownloadTests(TestCase):
         dashboard = self.client.get(reverse('dashboard'))
         for period in ('daily', 'weekly', 'monthly', 'annual'):
             with self.subTest(period=period):
-                self.assertContains(dashboard, f'{reverse("reports")}?period={period}#reportPeriods')
-                response = self.client.get(reverse('reports'), {'period': period})
+                url = f'{reverse("reports")}?period={period}'
+                if period == 'monthly':
+                    url += f'&start={dashboard.context["report_month_start"]}&end={dashboard.context["report_month_end"]}'
+                self.assertContains(dashboard, url.replace('&', '&amp;') + '#reportPeriods')
+                response = self.client.get(url)
                 self.assertContains(response, f'aria-current="true" data-report-period="{period}"', count=1)
         invalid = self.client.get(reverse('reports'), {'period': 'invalid'})
         self.assertIsNone(invalid.context['selected_period'])

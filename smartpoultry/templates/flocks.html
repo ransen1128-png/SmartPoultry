@@ -95,8 +95,8 @@
                         <p class="text-muted">Purchase cost plus delivery is recorded once in this branch's Expenses. Selling chicken or reducing live stock does not reduce the original purchase cost.</p>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Quantity</label>
-                        <input type="number" class="form-control" name="quantity" required>
+                        <label class="form-label" for="flockQuantity">Quantity</label>
+                        <input type="number" class="form-control" id="flockQuantity" name="quantity" min="1" step="1" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Status</label>
@@ -150,6 +150,7 @@
         document.getElementById('flockCorrectionField').hidden=true;document.getElementById('flockCorrectionReason').required=false;
         const form = document.getElementById('addFlockForm');
         form.reset();
+        form.elements.quantity.min = '1';
         document.getElementById('unknownFlockSource').hidden=true;
         updateFlockPurchaseFields();
         updateFlockReadinessFields();
@@ -228,6 +229,7 @@
                 form.elements.branch.value = flock.branch || '';
                 form.elements.flock_id.value = flock.flock_id;
                 form.elements.breed.value = flock.breed;
+                form.elements.quantity.min = '0';
                 form.elements.quantity.value = flock.quantity;
                 form.elements.status.value = flock.status;
                 form.elements.acquisition_source.value=flock.acquisition_source;

@@ -75,8 +75,8 @@
                     <div class="mb-3"><label class="form-label" for="buyerAddress">Buyer Address (optional)</label><textarea id="buyerAddress" class="form-control" name="buyer_address" maxlength="500" rows="2"></textarea></div>
                     <div class="mb-3"><label class="form-label" for="orderNumber">Order Number</label><input id="orderNumber" class="form-control" name="order_number" maxlength="100" placeholder="Generated automatically if left blank"><small class="text-muted">A unique transaction number is generated when the sale is saved.</small></div>
                     <div class="mb-3">
-                        <label class="form-label">Branch</label>
-                        <select class="form-select" name="branch">
+                        <label class="form-label" for="saleBranch">Branch</label>
+                        <select class="form-select" id="saleBranch" name="branch">
                             <option value="">Unassigned</option>
                             {% for branch in branches %}
                                 <option value="{{ branch.id }}">{{ branch.name }}</option>
@@ -87,24 +87,25 @@
                     <section class="revenue-order-item border rounded p-3 mb-3">
                     <div class="d-flex justify-content-between align-items-center mb-2"><h6 class="order-item-title mb-0">Order item 1</h6><button type="button" class="remove-order-item btn btn-sm btn-outline-danger" hidden>Remove</button></div>
                     <div class="mb-3">
-                        <label class="form-label">Available production</label>
-                        <select class="form-select" name="production" required></select>
+                        <label class="form-label" for="sale-production-1">Available production</label>
+                        <select class="form-select" id="sale-production-1" name="production" required></select>
                         <small class="production-available text-muted"></small>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Quantity</label>
-                        <input type="number" class="form-control" name="quantity" min="0.01" step="0.01" required>
+                        <label class="form-label" for="sale-quantity-1">Quantity</label>
+                        <input type="number" class="form-control" id="sale-quantity-1" name="quantity" min="0.01" step="0.01" aria-describedby="sale-quantity-1-feedback" required>
+                        <p id="sale-quantity-1-feedback" class="sale-quantity-feedback text-danger small mb-0" aria-live="polite"></p>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Price per Unit</label>
-                        <input type="number" class="form-control" name="price_per_unit" min="0" step="0.01" required>
+                        <label class="form-label" for="sale-price_per_unit-1">Price per Unit</label>
+                        <input type="number" class="form-control" id="sale-price_per_unit-1" name="price_per_unit" min="0" step="0.01" required>
                     </div>
                     </section>
                     </div>
                     <button type="button" id="addRevenueOrderItem" class="btn btn-outline-primary mb-3"><i class="bi bi-plus-circle"></i> Add another item</button>
                     <div class="mb-3">
-                        <label class="form-label">Date</label>
-                        <input type="date" class="form-control" name="date" required>
+                        <label class="form-label" for="saleDate">Date</label>
+                        <input type="date" class="form-control" id="saleDate" name="date" required>
                     </div>
                 </form>
                 <p id="revenueError" class="text-danger" role="alert"></p>
@@ -155,6 +156,15 @@
         orderItems.querySelectorAll('.revenue-order-item').forEach((row,index)=>{
             row.querySelector('.order-item-title').textContent='Order item '+(index+1);
             row.querySelector('.remove-order-item').hidden=orderItems.children.length===1;
+            for (const field of row.querySelectorAll('select, input')) {
+                const id = 'sale-' + field.name + '-' + (index + 1);
+                row.querySelector('label[for="' + field.id + '"]').htmlFor = id;
+                field.id = id;
+            }
+            const feedback = row.querySelector('.sale-quantity-feedback');
+            const quantity = row.querySelector('[name="quantity"]');
+            feedback.id = quantity.id + '-feedback';
+            quantity.setAttribute('aria-describedby', feedback.id);
         });
         document.getElementById('addRevenueOrderItem').disabled=orderItems.children.length>=50;
     }
@@ -187,6 +197,13 @@
             const reserved=rows.filter(other=>other!==row && other.querySelector('[name="production"]').value===select.value).reduce((sum,other)=>sum+Number(other.querySelector('[name="quantity"]').value || 0),0);
             const available=item?Math.max(0,Number((Number(item.available_quantity)-reserved).toFixed(2))):null;
             quantity.max=available===null?'':available;
+            const eggs = item?.revenue_type === 'eggs';
+            quantity.min = eggs ? '1' : '0.01';
+            quantity.step = eggs ? '1' : '0.01';
+            const error = eggs && quantity.value && !Number.isInteger(quantity.valueAsNumber) ? 'Enter a whole number of eggs.' : '';
+            quantity.setCustomValidity(error);
+            quantity.classList.toggle('is-invalid', Boolean(error));
+            row.querySelector('.sale-quantity-feedback').textContent = error;
             row.querySelector('.production-available').textContent=item?'Available for this item: '+available:'';
             if(item && item.date>earliest)earliest=item.date;
         });

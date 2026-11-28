@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load l10n %}
 
 {% block content %}
 <div class="page-heading">
@@ -12,7 +13,7 @@
 </div>
 
 <div class="panel-card">
-    <form method="post">
+    <form method="post"{% if form.instance.pk %} data-original-flock="{{ form.initial.flock|unlocalize }}" data-original-date="{{ form.initial.date|date:'Y-m-d' }}" data-original-quantity="{{ form.initial.quantity|unlocalize }}" data-original-product="{{ form.initial.product_type }}"{% endif %}>
         {% csrf_token %}
         {% if form.non_field_errors %}
             <div class="alert alert-danger">{{ form.non_field_errors }}</div>
@@ -23,6 +24,9 @@
                     <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                     {{ field }}
                     {% if field.name == 'egg_size' %}<small class="text-muted">Record each egg size separately with its own quantity.</small>{% endif %}
+                    {% if field.name == 'date' or field.name == 'quantity' %}
+                        <p id="{{ field.id_for_label }}_feedback" class="text-danger small mt-1 mb-0" aria-live="polite"></p>
+                    {% endif %}
                     {% if field.errors %}
                         <div class="text-danger small mt-1">{{ field.errors|striptags }}</div>
                     {% endif %}
@@ -43,19 +47,47 @@
     const flockSelect = document.getElementById('id_flock');
     const productTypeSelect = document.getElementById('id_product_type');
     const eggSizeSelect=document.getElementById('id_egg_size');
+    const dateField = document.getElementById('id_date');
+    const quantityField = document.getElementById('id_quantity');
+    const normalQuantityStep = quantityField.step;
+    const normalQuantityMin = quantityField.min;
+    const original = dateField.form.dataset;
+    for (const field of [dateField, quantityField]) {
+        field.setAttribute('aria-describedby', field.id + '_feedback');
+    }
+
+    function updateProductionValidation() {
+        const flock = flockSelect.selectedOptions[0]?.dataset;
+        const purchaseDate = flock?.purchaseDate || '';
+        const readyDate = productTypeSelect.value === 'meat_ready' ? flock?.readyFrom || '' : '';
+        const originalDate = original.originalFlock === flockSelect.value && original.originalDate === dateField.value;
+        dateField.min = [readyDate, originalDate ? '' : purchaseDate].sort().pop();
+        const dateError = !originalDate && purchaseDate && dateField.value && dateField.value < purchaseDate
+            ? 'Production date cannot be before the flock purchase date (' + purchaseDate + ').' : '';
+        const eggs = productTypeSelect.value === 'eggs';
+        const unchangedEggCount = original.originalProduct === 'eggs' && Number(original.originalQuantity) === quantityField.valueAsNumber;
+        quantityField.step = eggs && !unchangedEggCount ? '1' : normalQuantityStep;
+        quantityField.min = eggs && !unchangedEggCount ? '1' : normalQuantityMin;
+        const quantityError = eggs && !unchangedEggCount && quantityField.value && !Number.isInteger(quantityField.valueAsNumber)
+            ? 'Enter a whole number of eggs.' : '';
+        for (const [field, error] of [[dateField, dateError], [quantityField, quantityError]]) {
+            field.setCustomValidity(error);
+            field.classList.toggle('is-invalid', Boolean(error));
+            document.getElementById(field.id + '_feedback').textContent = error;
+        }
+    }
     const readinessNotice=document.createElement('p');readinessNotice.className='text-muted';readinessNotice.id='broilerReadiness';
     productTypeSelect.parentElement.append(readinessNotice);
     function updateEggSize() {
         const eggs=productTypeSelect.value==='eggs';
         const selected=allFlockOptions.find(o=>o.value===flockSelect.value);
-        const date=document.getElementById('id_date');
         const broiler=!eggs && selected?.dataset.productType==='meat_ready';
-        date.min=broiler?(selected?.dataset.readyFrom || ''):'';
         readinessNotice.textContent=broiler?(selected?.dataset.readyFrom?'Earliest harvest: '+selected.dataset.readyFrom+'. Expected readiness window: '+selected.dataset.readyFrom+' to '+selected.dataset.readyUntil+'.':'Set the broiler delivery / hatch date in Flocks before harvesting.'):'';
         eggSizeSelect.closest('.col-md-6').hidden=!eggs;
         eggSizeSelect.disabled=!eggs;
         eggSizeSelect.required=eggs && {% if form.instance.pk and not form.instance.egg_size %}false{% else %}true{% endif %};
         if(!eggs)eggSizeSelect.value='';
+        updateProductionValidation();
     }
     const allFlockOptions = flockSelect
         ? Array.from(flockSelect.options).filter(option => option.value).map(option => option.cloneNode(true))
@@ -109,6 +141,8 @@
     branchSelect?.addEventListener('change', updateFlockOptions);
     flockSelect?.addEventListener('change', updateProductType);
     productTypeSelect?.addEventListener('change',updateEggSize);
+    dateField.addEventListener('input', updateProductionValidation);
+    quantityField.addEventListener('input', updateProductionValidation);
     updateFlockOptions();
 </script>
 {% endblock %}
