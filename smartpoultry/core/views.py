@@ -333,8 +333,13 @@ def dashboard(request):
         active_flocks_query = active_flocks_query.filter(branch=selected_branch)
     total_birds = active_flocks_query.aggregate(total=Sum('quantity'))['total'] or 0
     active_flocks = active_flocks_query.count()
-    mortality_population = total_birds + mortality_total
-    mortality_rate = round((mortality_total / mortality_population) * 100, 2) if mortality_population else 0
+    from .mortality import monthly_population
+    mortality_population = monthly_population(request.user, current_month_start, next_month_start, selected_branch)
+    mortality_rate = None
+    if not mortality_total:
+        mortality_rate = 0
+    elif mortality_population >= mortality_total:
+        mortality_rate = round((mortality_total / mortality_population) * 100, 2)
     feed_stock = decimal_sum(Inventory.objects.filter(user=request.user, item_type='feed'), 'quantity')
     from inventory.quantities import measurement_totals
     feed_stock_by_unit=measurement_totals(Inventory.objects.filter(user=request.user,item_type='feed'))
@@ -415,6 +420,7 @@ def dashboard(request):
             'feed_expense_share': feed_expense_share,
             'mortality_rate': mortality_rate,
             'mortality_total': mortality_total,
+            'mortality_population': mortality_population,
             'total_birds': total_birds,
             'active_flocks': active_flocks,
             'production_total': production_total,

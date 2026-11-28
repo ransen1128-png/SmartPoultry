@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from core.models import Farm, Branch
 from flocks.models import Flock
-from production.models import MortalityRecord
+from production.models import MortalityRecord, ProductionRecord
 from revenue.models import Revenue
 
 
@@ -53,7 +53,32 @@ class FinancialReviewTests(TestCase):
             self.assertEqual(result.context['metrics']['mortality_rate'], 6)
             self.assertContains(result, 'data-has-mortality="true"')
         result = self.client.get('/dashboard/', {'month':self.today.month, 'year':self.today.year})
-        self.assertContains(result, 'current live chickens + those deaths')
+        self.assertContains(result, '3 deaths · 50 estimated chickens')
+
+    def test_harvests_and_later_flock_arrivals_do_not_change_an_earlier_mortality_rate(self):
+        later_month = self.today.replace(day=1)
+        month = (later_month - timedelta(days=1)).replace(day=1)
+        farm = Farm.objects.create(owner=self.owner, name='Farm', established_date=month)
+        branch = Branch.objects.create(farm=farm, name='A')
+        other = Branch.objects.create(farm=farm, name='B')
+        flock = Flock.objects.create(user=self.owner, branch=branch, flock_id='01', breed='broilers',
+                                     quantity=100, placement_date=month - timedelta(days=30))
+        Flock.objects.create(user=self.owner, branch=other, flock_id='01', breed='layers',
+                             quantity=20, purchase_date=month)
+        MortalityRecord.objects.create(user=self.owner, branch=branch, flock=flock, quantity=2, date=month)
+        selected = {'branch': branch.pk, 'month': month.month, 'year': month.year}
+        for day, expected_live in ((month, 78), (later_month, 58)):
+            self.assertEqual(self.client.get('/dashboard/', selected).context['metrics']['mortality_rate'], 2)
+            ProductionRecord.objects.create(user=self.owner, branch=branch, flock=flock,
+                                            product_type='meat_ready', quantity=20, date=day)
+            metrics = self.client.get('/dashboard/', selected).context['metrics']
+            self.assertEqual((metrics['total_birds'], metrics['mortality_total'],
+                              metrics['mortality_population'], metrics['mortality_rate']), (expected_live, 2, 100, 2))
+        Flock.objects.create(user=self.owner, branch=branch, flock_id='02', breed='layers',
+                             quantity=40, purchase_date=later_month)
+        self.assertEqual(self.client.get('/dashboard/', selected).context['metrics']['mortality_population'], 100)
+        selected.pop('branch')
+        self.assertEqual(self.client.get('/dashboard/', selected).context['metrics']['mortality_population'], 120)
 
     def test_empty_population_has_zero_mortality(self):
         result = self.client.get('/dashboard/')

@@ -77,9 +77,10 @@
         {% endif %}
     </div>
     <div class="metric-card">
-        <span data-bs-toggle="tooltip" title="Recorded deaths in the selected month ÷ (current live chickens + those deaths) × 100. This uses the current flock balance, not a historical opening-population snapshot.">Mortality Rate <i class="bi bi-info-circle" aria-hidden="true"></i></span>
-        <strong>{{ metrics.mortality_rate }}%</strong>
+        <span data-bs-toggle="tooltip" title="Recorded deaths in the selected month divided by the estimated chicken population for that month. The estimate includes flocks arriving during the month and adds back recorded deaths and harvests that reduced those flocks from the start of the month onward. Manual count changes and flock moves can affect older estimates.">Mortality Rate <i class="bi bi-info-circle" aria-hidden="true"></i></span>
+        <strong>{% if metrics.mortality_rate is not None %}{{ metrics.mortality_rate }}%{% else %}—{% endif %}</strong>
         <small>{{ selected_period_label }}</small>
+        <small>{% if metrics.mortality_rate is None %}Population data incomplete{% else %}{{ metrics.mortality_total }} deaths · {{ metrics.mortality_population }} estimated chickens{% endif %}</small>
     </div>
     <div class="metric-card">
         <span>Total Chicken</span>
