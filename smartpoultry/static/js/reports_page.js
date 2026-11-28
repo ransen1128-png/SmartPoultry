@@ -1,6 +1,7 @@
 (() => {
     const getCookie = name => document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith(name + '='))?.slice(name.length + 1) || '';
     const error = document.getElementById('generatedReportError');
+    const filters = document.getElementById('branchReportFilters');
     const periods = [...document.querySelectorAll('[data-report-period]')];
     const reportDate = new Intl.DateTimeFormat(undefined, {timeZone: 'Asia/Manila'});
     const displayDate = value => reportDate.format(new Date(value));
@@ -36,11 +37,22 @@
     async function generateReport(type) {
         if (periods.some(button => button.disabled)) return;
         error.textContent = '';
+        const payload = {report_type: type};
+        if (type === 'monthly') {
+            const {start, end} = filters.elements;
+            if (!filters.reportValidity()) return;
+            if (end.value < start.value) {
+                error.textContent = 'End date must be on or after the start date.';
+                return;
+            }
+            payload.start_date = start.value;
+            payload.end_date = end.value;
+        }
         periods.forEach(button => button.disabled = true);
         try {
             const response = await fetch('/api/reports/generate/', {
                 method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
-                body: JSON.stringify({report_type: type}),
+                body: JSON.stringify(payload),
             });
             if (!response.ok) throw new Error('Unable to generate report. Please try again.');
             await response.json();

@@ -24,7 +24,7 @@ class ReportViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def generate(self, request):
-        """Generate a standard report using the farm's calendar date."""
+        """Generate a report using an explicit monthly range or the farm's calendar."""
         period = request.data.get('report_type')
         if period not in ('daily', 'weekly', 'monthly', 'annual'):
             return Response({'report_type': 'Choose Daily, Weekly, Monthly or Annual.'},
@@ -38,11 +38,18 @@ class ReportViewSet(viewsets.ModelViewSet):
             start = today.replace(month=1, day=1)
         else:
             start = today
-        report = Report.objects.create(
-            user=request.user, report_type=period, title=f'{period.title()} Report - {today:%m/%d/%Y}',
-            start_date=start, end_date=today, summary='Auto-generated report',
-        )
-        return Response(self.get_serializer(report).data, status=status.HTTP_201_CREATED)
+        end = today
+        if period == 'monthly' and ('start_date' in request.data or 'end_date' in request.data):
+            start = request.data.get('start_date')
+            end = request.data.get('end_date')
+        serializer = self.get_serializer(data={
+            'report_type': period, 'title': f'{period.title()} Report',
+            'start_date': start, 'end_date': end, 'summary': 'Auto-generated report',
+        })
+        serializer.is_valid(raise_exception=True)
+        end = serializer.validated_data['end_date']
+        serializer.save(user=request.user, title=f'{period.title()} Report - {end:%m/%d/%Y}')
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @action(detail=False,methods=['get'],url_path='branch-expenses')
     def branch_expenses(self,request):

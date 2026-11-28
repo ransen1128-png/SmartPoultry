@@ -32,8 +32,9 @@ class ReportWorkflowTests(TestCase):
                 # UTC is still November 21 when it is November 22 on the farm.
                 instant = datetime(2026, 11, 21, 16, 30, tzinfo=timezone.utc)
                 with patch('reports.views.timezone.now', return_value=instant):
-                    created = self.client.post('/api/reports/generate/', {'report_type': period,
-                        'title': 'Wrong browser date', 'start_date': '2026-10-31', 'end_date': '2026-11-21'}, format='json')
+                    created = self.client.post('/api/reports/generate/', {
+                        'report_type': period, 'title': 'Wrong browser date',
+                    }, format='json')
                 self.assertEqual(created.status_code, 201)
                 report = Report.objects.get(pk=created.data['id'])
                 self.assertEqual(report.user, self.owner)
@@ -52,6 +53,35 @@ class ReportWorkflowTests(TestCase):
                 self.client.force_authenticate(self.other)
                 self.assertEqual(self.client.get(f'/api/reports/{report.pk}/download/').status_code, 404)
                 self.client.force_authenticate(self.owner)
+
+    def test_monthly_generation_and_excel_use_the_explicit_range(self):
+        Expense.objects.create(user=self.owner, expense_type='feed', description='October feed',
+                               amount=310, date=date(2026, 10, 31))
+        response = self.client.post('/api/reports/generate/', {
+            'report_type': 'monthly', 'start_date': '2026-10-01', 'end_date': '2026-10-31',
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+        report = Report.objects.get(pk=response.data['id'])
+        self.assertEqual((report.start_date, report.end_date, report.title), (
+            date(2026, 10, 1), date(2026, 10, 31), 'Monthly Report - 10/31/2026',
+        ))
+        downloaded = self.client.get(f'/api/reports/{report.pk}/download/')
+        self.assertEqual(downloaded.status_code, 200)
+        self.assertIn('monthly_report_2026-10-01_to_2026-10-31.xlsx', downloaded['Content-Disposition'])
+        workbook = load_workbook(io.BytesIO(downloaded.content))
+        self.assertIn('October 01, 2026', workbook['Summary']['A2'].value)
+        self.assertIn('October 31, 2026', workbook['Summary']['A2'].value)
+        self.assertEqual(workbook['Summary']['B8'].value, 310)
+        self.assertIn('October feed', tuple(cell.value for row in workbook['Expenses'] for cell in row))
+
+    def test_invalid_monthly_range_does_not_save_report(self):
+        for start, end in (('2026-10-31', '2026-10-01'), ('invalid', '2026-10-31'), ('2026-10-01', None)):
+            with self.subTest(start=start, end=end):
+                response = self.client.post('/api/reports/generate/', {
+                    'report_type': 'monthly', 'start_date': start, 'end_date': end,
+                }, format='json')
+                self.assertEqual(response.status_code, 400)
+        self.assertFalse(Report.objects.exists())
 
     def test_filtered_expense_csv_and_invalid_date_recovery(self):
         url = '/api/reports/branch-expenses/'
