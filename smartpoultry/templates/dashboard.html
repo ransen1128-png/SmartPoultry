@@ -180,7 +180,8 @@
          data-base-profit="{{ metrics.profit|floatformat:2 }}"
          data-base-revenue="{{ metrics.revenue|floatformat:2 }}"
          data-base-expenses="{{ metrics.expenses|floatformat:2 }}"
-         data-base-feed-cost="{{ metrics.feed_cost|floatformat:2 }}">
+         data-base-feed-cost="{{ metrics.feed_cost|floatformat:2 }}"
+         data-has-mortality="{% if metrics.mortality_total %}true{% else %}false{% endif %}">
         <div class="panel-title">What-if Scenario Analysis</div>
         <div class="scenario-controls">
             <label for="dashboardScenarioType">Scenario type</label>
@@ -192,6 +193,7 @@
             <button class="btn btn-primary btn-sm" type="button" data-apply-scenario>Apply</button>
         </div>
         <p id="dashboardScenarioError" class="text-danger small mt-2" data-scenario-error role="alert"></p>
+        <p class="text-muted small mb-2" data-scenario-note role="status" hidden></p>
         <div class="scenario-results">
             <div><span data-scenario-label>Current Profit</span><strong data-result="profit" class="{% if metrics.profit < 0 %}text-danger{% else %}text-success{% endif %}">&#8369;{{ metrics.profit|floatformat:2 }}</strong></div>
             <div><span data-scenario-label>Current Revenue</span><strong data-result="revenue">&#8369;{{ metrics.revenue|floatformat:2 }}</strong></div>

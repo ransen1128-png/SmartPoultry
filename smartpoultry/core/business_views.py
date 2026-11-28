@@ -1,7 +1,9 @@
+from datetime import timedelta
 from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db.models import Exists, OuterRef
 from django.http import Http404
 from django.shortcuts import render,get_object_or_404,redirect
 from django.views.decorators.cache import never_cache
@@ -36,6 +38,15 @@ def activity_history(request):
             messages.warning(request, 'Enter a note with at most 500 characters.')
         return redirect('activity_history')
     rows=AuditEvent.objects.filter(owner=request.user)
+    earlier_duplicate = rows.filter(
+        object_type='expenses.Expense', action='deleted', object_id=OuterRef('object_id'),
+        pk__lt=OuterRef('pk'), created_at__gte=OuterRef('created_at') - timedelta(seconds=1),
+        created_at__lte=OuterRef('created_at'), before=OuterRef('before'), after=OuterRef('after'),
+        actor_label=OuterRef('actor_label'), reason=OuterRef('reason'),
+    )
+    rows = rows.alias(earlier_duplicate=Exists(earlier_duplicate)).exclude(
+        object_type='expenses.Expense', action='deleted', earlier_duplicate=True,
+    )
     kind=request.GET.get('type','')
     if kind:rows=rows.filter(object_type=kind)
     page=Paginator(rows,50).get_page(request.GET.get('page'))

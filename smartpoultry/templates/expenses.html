@@ -109,14 +109,13 @@
 </div>
 
 <!-- Delete Expense Modal -->
-<button type="button" id="confirmDeleteExpenseBtn" hidden></button>
 
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/record_help.js' %}?v=1"></script>
 <script>
-    let deletingExpenseId = null;
+    const deletingExpenseIds = new Set();
 
     function parseExpenseDate(dateString) {
         const [year, month, day] = dateString.split('-').map(Number);
@@ -204,7 +203,7 @@
     }
 
     function loadExpenses() {
-        fetchAllExpenses()
+        return fetchAllExpenses()
             .then(data => {
                 const tbody = document.getElementById('expensesBody');
                 tbody.innerHTML = '';
@@ -366,16 +365,14 @@
     });
 
     function confirmDeleteExpense(id, description) {
-        deletingExpenseId = id;
-        showAppConfirmDialog('Are you sure you want to delete this record? ' + description, () => document.getElementById('confirmDeleteExpenseBtn').click());
+        if (deletingExpenseIds.has(id)) return;
+        showAppConfirmDialog('Are you sure you want to delete this record? ' + description, () => deleteExpense(id));
     }
 
-    document.getElementById('confirmDeleteExpenseBtn').addEventListener('click', function() {
-        if (!deletingExpenseId) {
-            return;
-        }
-
-        fetch(`/api/expenses/${deletingExpenseId}/`, {
+    function deleteExpense(id) {
+        if (deletingExpenseIds.has(id)) return;
+        deletingExpenseIds.add(id);
+        fetch(`/api/expenses/${id}/`, {
             method: 'DELETE',
             headers: {
                 'X-CSRFToken': getCookie('csrftoken')
@@ -386,14 +383,14 @@
                 throw new Error('Unable to delete expense.');
             }
 
-            deletingExpenseId = null;
-            loadExpenses();
+            return loadExpenses();
         })
         .catch(error => {
             showAppDialog(error.message, 'Unable to Delete Expense');
             console.error('Error deleting expense:', error);
-        });
-    });
+        })
+        .finally(() => deletingExpenseIds.delete(id));
+    }
 
     function getCookie(name) {
         let cookieValue = null;

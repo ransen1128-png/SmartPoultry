@@ -50,11 +50,14 @@ class FinancialReviewTests(TestCase):
         for params in ({}, {'branch': branch.pk}):
             result = self.client.get('/dashboard/', params)
             self.assertEqual(result.context['metrics']['mortality_rate'], 6)
+            self.assertContains(result, 'data-has-mortality="true"')
         result = self.client.get('/dashboard/', {'month':self.today.month, 'year':self.today.year})
         self.assertContains(result, 'current live chickens + those deaths')
 
     def test_empty_population_has_zero_mortality(self):
-        self.assertEqual(self.client.get('/dashboard/').context['metrics']['mortality_rate'], 0)
+        result = self.client.get('/dashboard/')
+        self.assertEqual(result.context['metrics']['mortality_rate'], 0)
+        self.assertContains(result, 'data-has-mortality="false"')
 
     def test_staff_view_link_requires_matching_django_admin_permission(self):
         staff = get_user_model().objects.create_user(username='financial-staff', is_staff=True)
@@ -86,7 +89,8 @@ class ScenarioCalculationBrowserTests(SimpleTestCase):
                 page.evaluate('initScenarioPanels()')
                 field = page.locator('[data-scenario-change]')
                 apply = page.get_by_role('button', name='Apply', exact=True)
-                page.locator('[data-scenario-type]').select_option('egg_price_increase')
+                scenario = page.locator('[data-scenario-type]')
+                scenario.select_option('egg_price_increase')
                 for invalid in ('', 'abc', '10abc', '10%%', 'Infinity', '-101'):
                     field.fill(invalid); apply.click()
                     self.assertTrue(page.locator('[data-scenario-error]').inner_text())
@@ -97,8 +101,16 @@ class ScenarioCalculationBrowserTests(SimpleTestCase):
                 self.assertIn('315.20', page.locator('[data-result=profit]').inner_text())
                 self.assertIn('20.00', page.locator('[data-result=expenses]').inner_text())
                 self.assertFalse(page.locator('[data-scenario-error]').inner_text())
+                scenario.evaluate("select => select.add(new Option('Lower Mortality Rate', 'lower_mortality'))")
+                scenario.select_option('lower_mortality')
+                self.assertIn('312.00', page.locator('[data-result=profit]').inner_text())
+                self.assertEqual(page.locator('[data-scenario-label]').first.inner_text(), 'Current Profit')
+                apply.click()
+                self.assertIn('312.00', page.locator('[data-result=profit]').inner_text())
+                scenario.select_option('egg_price_increase')
+                apply.click()
                 field.fill('abc'); apply.click()
-                self.assertIn('335.20', page.locator('[data-result=revenue]').inner_text())
+                self.assertIn('332.00', page.locator('[data-result=revenue]').inner_text())
                 field.fill('0'); apply.click()
                 self.assertIn('332.00', page.locator('[data-result=revenue]').inner_text())
                 page.set_viewport_size({'width':390, 'height':844})

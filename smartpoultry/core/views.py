@@ -410,6 +410,7 @@ def dashboard(request):
             'inventory_feed_cost': inventory_feed_cost,
             'feed_expense_share': feed_expense_share,
             'mortality_rate': mortality_rate,
+            'mortality_total': mortality_total,
             'total_birds': total_birds,
             'active_flocks': active_flocks,
             'production_total': production_total,

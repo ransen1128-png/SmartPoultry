@@ -76,11 +76,36 @@ function parseScenarioMoney(value) {
     return Number.isFinite(numericValue) ? numericValue : 0;
 }
 
+function renderScenarioValues(panel, revenue, expenses, projected) {
+    const profit = revenue - expenses;
+    const values = {profit, revenue, expenses};
+    panel.querySelectorAll('[data-result]').forEach(result => {
+        const key = result.dataset.result;
+        result.textContent = formatCurrency(values[key]);
+        if (key === 'profit') {
+            result.classList.toggle('text-success', profit >= 0);
+            result.classList.toggle('text-danger', profit < 0);
+        }
+    });
+    panel.querySelectorAll('[data-scenario-label]').forEach(label => {
+        label.textContent = label.textContent.replace(/^(Current|Expected)\b/, projected ? 'Expected' : 'Current');
+    });
+}
+
+function setScenarioNote(panel, message = '') {
+    const note = panel.querySelector('[data-scenario-note]');
+    if (note) {
+        note.textContent = message;
+        note.hidden = !message;
+    }
+}
+
 function updateScenarioPanel(panel) {
     const scenarioType = panel.querySelector('[data-scenario-type]');
     const scenarioChange = panel.querySelector('[data-scenario-change]');
     const percent = parseScenarioPercent(scenarioChange ? scenarioChange.value : 0);
     const error = panel.querySelector('[data-scenario-error]');
+    setScenarioNote(panel);
     if (percent === null || percent < -1) {
         if (error) error.textContent = 'Enter a valid numeric percentage of -100 or higher, such as 10 or 10%.';
         scenarioChange?.classList.add('is-invalid');
@@ -102,8 +127,12 @@ function updateScenarioPanel(panel) {
             expenses += feedBaseline * percent;
             break;
         case 'lower_mortality':
-            revenue += revenue * percent * 0.5;
-            expenses -= expenses * percent * 0.1;
+            if (panel.dataset.hasMortality === 'true') {
+                revenue += revenue * percent * 0.5;
+                expenses -= expenses * percent * 0.1;
+            } else {
+                setScenarioNote(panel, 'No deaths were recorded for this selection. Lowering mortality leaves the projection unchanged.');
+            }
             break;
         case 'mortality_increase':
             revenue -= revenue * percent * 0.35;
@@ -116,21 +145,7 @@ function updateScenarioPanel(panel) {
             break;
     }
 
-    const profit = revenue - expenses;
-    const values = { profit, revenue, expenses };
-
-    panel.querySelectorAll('[data-result]').forEach(result => {
-        const key = result.dataset.result;
-        result.textContent = formatCurrency(values[key] || 0);
-        if (key === 'profit') {
-            result.classList.toggle('text-success', profit >= 0);
-            result.classList.toggle('text-danger', profit < 0);
-        }
-    });
-
-    panel.querySelectorAll('[data-scenario-label]').forEach(label => {
-        label.textContent = label.textContent.replace('Current', 'Expected');
-    });
+    renderScenarioValues(panel, revenue, expenses, true);
 }
 
 function initScenarioPanels() {
@@ -140,11 +155,19 @@ function initScenarioPanels() {
             return;
         }
 
+        const field = panel.querySelector('[data-scenario-change]');
+        function reset() {
+            renderScenarioValues(panel, parseScenarioMoney(panel.dataset.baseRevenue),
+                parseScenarioMoney(panel.dataset.baseExpenses), false);
+            field?.classList.remove('is-invalid');
+            field?.removeAttribute('aria-invalid');
+            const error = panel.querySelector('[data-scenario-error]');
+            if (error) error.textContent = '';
+            setScenarioNote(panel);
+        }
         applyButton.addEventListener('click', () => updateScenarioPanel(panel));
-        panel.querySelector('[data-scenario-change]')?.addEventListener('input', event => {
-            event.target.classList.remove('is-invalid');event.target.removeAttribute('aria-invalid');
-            const error = panel.querySelector('[data-scenario-error]');if (error) error.textContent = '';
-        });
+        field?.addEventListener('input', reset);
+        panel.querySelector('[data-scenario-type]')?.addEventListener('change', reset);
     });
 }
 

@@ -1,9 +1,13 @@
+from datetime import timedelta
+from types import SimpleNamespace
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
 from core.models import AuditEvent, Branch, Farm
 from expenses.models import Expense
+from expenses.views import ExpenseViewSet
 
 
 class EditExpenseTests(TestCase):
@@ -41,6 +45,29 @@ class EditExpenseTests(TestCase):
         page = self.client.get(reverse('expenses'))
         for text in ('expenseCorrectionReason', 'Edit Expense', 'Update Expense'):
             self.assertContains(page, text)
+
+    def test_stale_delete_does_not_write_another_audit_event(self):
+        stale = Expense.objects.get(pk=self.expense.pk)
+        view = ExpenseViewSet()
+        view.request = SimpleNamespace(user=self.user)
+        view.perform_destroy(self.expense)
+        view.perform_destroy(stale)
+        self.assertEqual(AuditEvent.objects.filter(
+            owner=self.user, object_type='expenses.Expense', object_id=stale.pk, action='deleted',
+        ).count(), 1)
+
+    def test_history_displays_identical_expense_deletes_once(self):
+        fields = dict(owner=self.user, actor=self.user, actor_label=self.user.username,
+                      object_type='expenses.Expense', object_id=self.expense.pk,
+                      action='deleted', before={'amount': '30.00'}, after={})
+        first = AuditEvent.objects.create(**fields)
+        duplicate = AuditEvent.objects.create(**fields)
+        distinct = AuditEvent.objects.create(**{**fields, 'before': {'amount': '35.00'}})
+        AuditEvent.objects.filter(pk=duplicate.pk).update(created_at=first.created_at + timedelta(milliseconds=10))
+        response = self.client.get(reverse('activity_history'), {'type': 'expenses.Expense'})
+        visible = {event.pk for event in response.context['page'] if event.action == 'deleted'}
+        self.assertEqual(visible, {first.pk, distinct.pk})
+        self.assertTrue(AuditEvent.objects.filter(pk=duplicate.pk).exists())
 
     def test_negative_amounts_are_rejected(self):
         data = {'branch': self.branch.pk, 'expense_type': 'feed', 'description': 'x', 'amount': '-5', 'date': '2026-11-20'}
