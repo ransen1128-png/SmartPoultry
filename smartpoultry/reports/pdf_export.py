@@ -4,7 +4,7 @@ from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from .excel_export import _period_totals, report_records
@@ -17,6 +17,7 @@ def build_report_pdf(report):
     styles = getSampleStyleSheet()
     styles['BodyText'].fontSize = 9
     styles['BodyText'].leading = 11
+    styles.add(ParagraphStyle('ReportTitle', parent=styles['Heading1'], alignment=styles['Title'].alignment))
     content = []
 
     def paragraph(value, style='BodyText'):
@@ -38,7 +39,9 @@ def build_report_pdf(report):
         content.extend([table, Spacer(1, 8)])
 
     content.extend([
-        paragraph(report.title, 'Title'),
+        paragraph('SmartPoultry', 'Title'),
+        paragraph(report.title, 'ReportTitle'),
+        paragraph(f'Poultry Farm Owner: {report.user.username}'),
         paragraph(f'{report.branch_label or "All branches"} | {report.start_date:%d %b %Y} to {report.end_date:%d %b %Y}'),
     ])
     section('Summary', ('Revenue (PHP)', 'Expenses (PHP)', 'Profit (PHP)', 'Eggs', 'Deaths', 'Active chickens now'),

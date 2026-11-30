@@ -89,6 +89,8 @@ class ReportWorkflowTests(TestCase):
                     response = self.client.get(f'/api/reports/{report.pk}/download-pdf/')
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(f'{period}_report_{start}_to_2026-11-22.pdf', response['Content-Disposition'])
+                self.assertIn(b'(SmartPoultry) Tj', response.content)
+                self.assertIn(f'(Poultry Farm Owner: {self.owner.username}) Tj'.encode(), response.content)
                 self.assertIn(f'{period.title()} Report'.encode(), response.content)
                 self.assertIn(f'{report.start_date:%d %b %Y} to {self.end:%d %b %Y}'.encode(), response.content)
                 self.assertIn(b'Selected Branch', response.content)
