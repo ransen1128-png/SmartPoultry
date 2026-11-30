@@ -185,7 +185,7 @@ class RoosterAgeEstimate(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Rooster estimate for {self.user} - {self.estimated_age_range}"
+        return f"Chicken age estimate for {self.user} - {self.estimated_age_range}"
 
     class Meta:
         ordering = ['-created_at']

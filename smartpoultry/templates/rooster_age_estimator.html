@@ -13,7 +13,7 @@
     <div class="estimator-layout">
         <label class="estimator-dropzone" id="estimatorDropzone" for="photos">
             <input class="visually-hidden" id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required aria-describedby="photoSelection" data-max-files="{{ max_photos }}">
-            <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><strong>Upload Rooster Leg Photo</strong>
+            <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><strong>Upload Chicken Photo</strong>
             <span id="photoSelection" role="status">Drag and drop an image here, or click to choose a file</span>
             <span class="btn btn-outline-primary btn-sm"><i class="bi bi-image me-1" aria-hidden="true"></i>Choose Photo</span>
         </label>
@@ -208,7 +208,7 @@
             <article class="rooster-saved-item">
                 <div class="rooster-saved-photo">
                     {% if estimate.photo_available %}
-                        <img src="{% url 'rooster_estimate_photo' estimate.pk %}" alt="{{ estimate.photo_name|default:'Rooster photo' }}" loading="lazy" decoding="async">
+                        <img src="{% url 'rooster_estimate_photo' estimate.pk %}" alt="{{ estimate.photo_name|default:'Chicken photo' }}" loading="lazy" decoding="async">
                     {% else %}
                         <i class="bi bi-image" role="img" aria-label="Photo unavailable"></i>
                     {% endif %}
