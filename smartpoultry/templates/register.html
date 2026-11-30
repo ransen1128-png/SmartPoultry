@@ -49,6 +49,7 @@
                     <li data-rule="number"><span class="password-rule-check" aria-hidden="true"></span><span><span class="visually-hidden" data-rule-status>Not met: </span>At least one number (0-9)</span></li>
                     <li data-rule="symbol"><span class="password-rule-check" aria-hidden="true"></span><span><span class="visually-hidden" data-rule-status>Not met: </span>At least one special symbol (e.g., !, @, #, $)</span></li>
                 </ul>
+                {% if password_error %}<p class="form-text text-danger" role="alert">{{ password_error }}</p>{% endif %}
                 <span class="visually-hidden" id="passwordChecklistStatus" aria-live="polite"></span>
             </div>
             </fieldset>

@@ -25,6 +25,9 @@ class ExpenseSerializer(RecordDateMixin, serializers.ModelSerializer):
     def validate(self, attrs):
         if self.instance and (self.instance.inventory_purchase_id or self.instance.inventory_distribution_id or self.instance.flock_purchase_id or self.instance.health_record_id):
             raise serializers.ValidationError('This expense is managed through its inventory distribution or flock purchase.')
+        if self.instance and hasattr(self.instance, 'linked_health_record'):
+            if attrs.get('expense_type', self.instance.expense_type) != 'medicine' or attrs.get('branch', self.instance.branch) != self.instance.branch:
+                raise serializers.ValidationError('Unlink this medicine expense from its health record before changing its type or branch.')
         from django.core.exceptions import ValidationError as ModelError
         values={field:attrs.get(field,getattr(self.instance,field,None)) for field in ('expense_type','branch','description','amount','return_quantity','return_unit','return_item_name')}
         for field in ('description','return_unit','return_item_name'):values[field]=values[field] or ''

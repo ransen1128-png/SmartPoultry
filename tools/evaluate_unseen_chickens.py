@@ -69,6 +69,9 @@ def main():
     report = {'independent_evaluation_executed': False, 'source_images_unchanged': True,
               'generated_utc':datetime.now(timezone.utc).isoformat(), 'seed':2026,
               'known_distinct_photos': len({r['pixel_sha256'] for r in known}),
+              'panel_target': {'absolute_error_tolerance_months': 1, 'required_percent': 90,
+                               'evaluated_images': 0, 'evaluated_chickens': 0,
+                               'measured_percent': None, 'met': None},
               'limitation': 'Hash screening cannot establish chicken identity. Provenance requires human confirmation against training history.'}
     if args.manifest is None:
         sources = [inspect(p) for p in (ROOT/'spurs images').rglob('*') if p.suffix.lower() in EXTENSIONS]
@@ -113,6 +116,11 @@ def main():
                 age_groups={f'{low}-{low+5}':metrics([r for r in predictions if low<=r['age_months']<low+6]) for low in (1,7,13,19)})
             if hashlib.sha256(selected_path.read_bytes()).hexdigest()!=checkpoint_hash:raise RuntimeError('Checkpoint changed during evaluation')
             if hashlib.sha256(args.manifest.read_bytes()).hexdigest()!=manifest_hash:raise RuntimeError('Manifest changed during evaluation')
+            within_one_month = report['metrics']['within_1_month_fraction']
+            report['panel_target'].update(
+                evaluated_images=len(predictions), evaluated_chickens=report['distinct_chickens'],
+                measured_percent=within_one_month * 100, met=within_one_month >= .90,
+            )
             bird_errors=[sum(abs(r['prediction_months']-r['age_months']) for r in predictions if r['chicken_id']==bird)/count for bird,count in Counter(r['chicken_id'] for r in predictions).items()]
             rng=random.Random(2026)
             draws=sorted(sum(rng.choices(bird_errors,k=len(bird_errors)))/len(bird_errors) for _ in range(2000))

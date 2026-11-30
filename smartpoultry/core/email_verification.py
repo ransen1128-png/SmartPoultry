@@ -9,7 +9,6 @@ from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.core.mail import send_mail
-from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -39,23 +38,28 @@ def send_verification(request, account):
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def verify_registration(request, token):
-    status = 200
+    error = ''
     try:
         payload = signing.loads(token, salt=SALT, max_age=LINK_LIFETIME)
+    except signing.SignatureExpired:
+        error = 'This verification link has expired. Request a new link.'
     except signing.BadSignature:
-        status = 400
+        error = 'This verification link is invalid.'
     else:
-        pending = get_user_model().objects.filter(
-            pk=payload['id'], email=payload['email'], email_verification_pending=True, is_active_user=True,
-        )
+        account = get_user_model().objects.filter(pk=payload['id'], email=payload['email'])
+        pending = account.filter(email_verification_pending=True, is_active_user=True)
         if request.method == 'POST' and pending.update(
             email_verification_pending=False, email_verified_at=timezone.now(), is_active=True,
         ):
             messages.success(request, 'Email verified. You can now log in.')
             return redirect('login')
         if not pending.exists():
-            status = 400
-    return render(request, 'registration_email_verify.html', {'valid': status == 200}, status=status)
+            error = ('This verification link has already been used.' if
+                     account.filter(email_verified_at__isnull=False).exists()
+                     else 'This verification link is no longer available.')
+    return render(request, 'registration_email_verify.html', {
+        'valid': not error, 'verification_error': error,
+    }, status=400 if error else 200)
 
 
 class ResendVerificationForm(forms.Form):
@@ -65,8 +69,6 @@ class ResendVerificationForm(forms.Form):
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def resend_registration(request):
-    if not settings.REQUIRE_EMAIL_VERIFICATION:
-        raise Http404
     form = ResendVerificationForm(request.POST if request.method == 'POST' else None)
     if form.is_valid():
         email = form.cleaned_data['email'].lower()

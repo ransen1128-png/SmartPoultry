@@ -44,7 +44,7 @@
         if (periods.some(button => button.disabled)) return;
         error.textContent = '';
         const payload = {report_type: type, branch: filters.elements.branch.value};
-        if (type === 'monthly') {
+        if (type === 'monthly' || filters.elements.use_report_dates.checked) {
             const {start, end} = filters.elements;
             if (!filters.reportValidity()) return;
             if (end.value < start.value) {

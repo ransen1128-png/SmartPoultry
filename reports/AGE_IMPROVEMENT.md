@@ -63,11 +63,15 @@ the same image-based candidate result and preserves the original checkpoint.
 
 ## Panel evaluation target
 
-For age in months, a percentage needs a stated error tolerance. The independent
-evaluation already reports the fraction within one month, the fraction within
-three months, and mean absolute error. Confirm the panel's tolerance before
-comparing either fraction with its 90% target. Use photographs of verified-age
+The panel's target is 90% of independent test photos within one month of verified age, inclusive. The evaluation reports this percentage, the number of photos and birds, mean absolute error, and results by age group. Use photographs of verified-age
 chickens excluded from all training and tuning. Provide their age and identity
 manifest and provenance register to `tools/evaluate_unseen_chickens.py` using
 `--manifest` and `--provenance`. The available local photo set did not qualify
 for an independent evaluation.
+
+### Defense verification rerun
+
+Independent evaluation status: blocked before model scoring. The corpus contains
+151 distinct known-age photo hashes. All 46 local source photos screened in
+this run were already represented in the known corpus. The qualifying
+independent sample size is **0 birds and 0 images**. The approved tolerance is one month, inclusive. With an empty independent sample, the measured percentage, mean absolute error, and pass/fail result are unavailable. A verified age and capture register is required to evaluate the target.

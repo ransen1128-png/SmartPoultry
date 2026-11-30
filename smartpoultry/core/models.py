@@ -74,6 +74,10 @@ class StructuredAddress(models.Model):
         abstract = True
 
     @property
+    def address_needs_completion(self):
+        return not all((self.province, self.city, self.barangay))
+
+    @property
     def display_address(self):
         return ', '.join(value for value in (self.sitio, self.barangay, self.city, self.province) if value) or self.address or getattr(self, 'location', '')
 

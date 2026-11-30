@@ -37,12 +37,15 @@ class AnalyticsProjectionTests(TestCase):
         # Average of the last three completed months (7896) plus the recent slope (360).
         self.assertEqual(after[0], 8256.0)
 
-    def test_actual_and_prediction_share_a_month_and_use_only_earlier_actuals(self):
+    def test_chart_forecast_begins_after_last_recorded_month(self):
         for month, revenue in ((6, 100), (7, 100), (8, 900)):
             self.month(month, revenue, 50)
         response, _, _ = self.chart()
         chart = response.context['chart_data']['actualVsPredicted']
-        self.assertIn((900.0, 100.0), zip(chart['actualRevenue'], chart['predictedRevenue']))
+        self.assertEqual(chart['labels'][5:7], ['Aug 2026', 'Sep 2026'])
+        self.assertEqual(chart['actualRevenue'][5], 900.0)
+        self.assertEqual(chart['predictedRevenue'][:6], [None] * 6)
+        self.assertEqual(chart['actualRevenue'][6:], [None] * 6)
 
     def test_current_month_is_used_when_it_is_the_only_one(self):
         self.month(11, 1000, 400)

@@ -56,6 +56,14 @@ def forecast_context(user,branches,selected_branch=None):
                 unit=row['content_unit_snapshot'] if row['package_size_snapshot'] is not None else row['unit_snapshot']
                 quantity=row['quantity']*row['package_size_snapshot'] if row['package_size_snapshot'] is not None else row['quantity']
                 feed_deliveries[unit]+=float(quantity)
+        chart_end = max(income, default=month)
+        chart_history = [add_months(chart_end, offset) for offset in range(-5, 1)]
+        chart_future = [add_months(chart_end, offset) for offset in range(1, 4)]
+        chart_revenue = projected_revenue
+        if chart_future != future:
+            chart_revenue = random_forest_forecast(
+                f'{user.pk}:{branch_id}:revenue', income, month, chart_future,
+            )['forecasts']
         return {'revenue_forecast':projected_revenue[0],
             'expected_profit':round(projected_revenue[0]-projected_cost[0],2) if projected_revenue[0] is not None and projected_cost[0] is not None else None,
             'production_forecast':reports['production']['forecasts'][0],
@@ -64,9 +72,9 @@ def forecast_context(user,branches,selected_branch=None):
             'feed_deliveries':[{'unit':unit,'quantity':quantity} for unit,quantity in sorted(feed_deliveries.items())],
             'encoded_months':len(set(income)|set(cost)|set(eggs)),
             'has_encoded_data':bool(income_history or cost_history or egg_history or active_birds),
-            'chart_data':{'labels':[value.strftime('%b %Y') for value in history+future],
-                'actualRevenue':[income.get(value) for value in history]+[None]*3,
-                'forecastRevenue':[None]*6+projected_revenue}}
+            'chart_data':{'labels':[value.strftime('%b %Y') for value in chart_history + chart_future],
+                'actualRevenue':[income.get(value) for value in chart_history] + [None] * 3,
+                'forecastRevenue':[None] * 6 + chart_revenue}}
 
     selected=project(selected_branch.pk if selected_branch else None)
     comparisons=[{'branch':branch,**project(branch.pk)} for branch in branches]

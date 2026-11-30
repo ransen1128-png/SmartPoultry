@@ -11,6 +11,7 @@ from .models import AccountRecovery, PasswordResetRequest
 from .recovery_questions import RecoverySetupForm
 
 
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='test@example.com')
 @override_settings(PASSWORD_RESET_METHOD='questions', PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
 class RecoveryQuestionTests(TestCase):
     def setUp(self):

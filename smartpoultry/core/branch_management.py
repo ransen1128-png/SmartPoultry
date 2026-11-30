@@ -13,11 +13,16 @@ from .models import Branch, Farm
 from .input_rules import is_record_id
 
 ADDRESS_FIELDS = ('city', 'province', 'barangay', 'sitio')
+ADDRESS_COMPONENT_ERROR = 'Enter one place per address field.'
+
+
+def multiple_address_values(value):
+    return any(delimiter in value for delimiter in (',', ';', '\n', '\r'))
 
 class BranchForm(forms.Form):
     branch_name = forms.CharField(label='Branch Name', max_length=255)
     address = forms.CharField(required=False, widget=forms.HiddenInput)
-    city = forms.CharField(max_length=120, required=False)
+    city = forms.CharField(label='City or municipality', max_length=120, required=False)
     province = forms.CharField(max_length=120, required=False)
     barangay = forms.CharField(max_length=120, required=False)
     sitio = forms.CharField(label='Sitio / Barrio', max_length=120, required=False)
@@ -74,6 +79,9 @@ class BranchForm(forms.Form):
             for field in ADDRESS_FIELDS[:3]:
                 if field in data and not data[field]:
                     self.add_error(field, 'This address field is required.')
+        for field in ADDRESS_FIELDS:
+            if field in data and multiple_address_values(data[field]):
+                self.add_error(field, ADDRESS_COMPONENT_ERROR)
         return data
 
 

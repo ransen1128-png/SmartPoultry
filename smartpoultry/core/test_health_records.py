@@ -15,7 +15,7 @@ class HealthRecordsTests(TestCase):
         self.owner = get_user_model().objects.create_user('health-owner')
         self.flock = Flock.objects.create(user=self.owner, flock_id='01', breed='layers', quantity=10)
         self.payload = {'flock': self.flock.pk, 'date': timezone.localdate().isoformat(),
-                        'health_status': 'sick', 'disease_name': 'Recorded condition',
+                        'health_status': 'sick', 'disease_name': 'Recorded condition', 'affected_birds': 3,
                         'medication': 'Medicine purchase', 'medicine_cost': '25.50'}
         self.client.force_login(self.owner)
 
@@ -35,6 +35,20 @@ class HealthRecordsTests(TestCase):
         self.assertEqual(Expense.objects.filter(health_record=record).count(), 1)
         self.client.post(reverse('health_record_delete', args=[record.pk]))
         self.assertFalse(Expense.objects.filter(pk=expense.pk).exists())
+
+    def test_existing_expense_links_once_and_survives_health_record_deletion(self):
+        expense = Expense.objects.create(user=self.owner, amount=50, expense_type='medicine',
+                                         description='Existing medicine', date=timezone.localdate())
+        data = {**self.payload, 'medicine_cost': '', 'existing_expense': expense.pk}
+        self.assertRedirects(self.client.post(reverse('health_record_create'), data), reverse('health_records'))
+        record = HealthRecord.objects.get(flock=self.flock)
+        self.assertEqual(record.affected_birds, 3)
+        self.assertEqual(record.existing_expense, expense)
+        self.assertContains(self.client.get(reverse('health_records')), '(linked)')
+        self.assertEqual(Expense.objects.filter(user=self.owner).count(), 1)
+        self.assertContains(self.client.post(reverse('health_record_create'), data), 'Select a valid choice')
+        self.client.post(reverse('health_record_delete', args=[record.pk]))
+        self.assertEqual(Expense.objects.get(pk=expense.pk).amount, Decimal('50.00'))
 
     def test_another_account_cannot_view_or_edit_the_record(self):
         record = HealthRecord.objects.create(flock=self.flock, date=timezone.localdate())

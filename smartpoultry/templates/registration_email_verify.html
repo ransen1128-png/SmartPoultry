@@ -13,7 +13,7 @@
         <p>Confirm this address to activate your SmartPoultry account.</p>
         <form method="post">{% csrf_token %}<button class="btn btn-primary w-100" type="submit">Verify Email</button></form>
     {% else %}
-        <p>This verification link has expired, has already been used, or is invalid.</p>
+        <p>{{ verification_error }}</p>
         <a href="{% url 'resend_registration' %}" class="btn btn-primary w-100 mb-2">Request a New Link</a>
         <a href="{% url 'login' %}" class="btn btn-outline-secondary w-100">Back to Login</a>
     {% endif %}

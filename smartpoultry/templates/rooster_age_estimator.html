@@ -7,7 +7,7 @@
     <div class="workspace-title"><span class="workspace-icon" aria-hidden="true"><i class="bi bi-magic"></i></span><div><h1>Chicken Age Estimator</h1><p>Estimate a chicken's age using spur analysis.</p></div></div>
     <a class="btn btn-outline-primary btn-sm" href="{% url 'spur_cache_connection' %}"><i class="bi bi-layers me-1" aria-hidden="true"></i>Spur Cache</a>
 </div>
-<div class="estimator-hint"><i class="bi bi-info-circle-fill" aria-hidden="true"></i>Upload a clear photo of the rooster's leg or spur (close-up) to estimate its age.</div>
+<div class="estimator-hint"><i class="bi bi-info-circle-fill" aria-hidden="true"></i>Use a clear photograph of a chicken or a close-up of a chicken's leg and spur. Choose a JPEG, PNG, or WebP file. Age estimation was developed using rooster photographs with age labels from 1 to 24 months.</div>
 <form class="panel-card rooster-estimator estimator-workspace" method="post" enctype="multipart/form-data" data-estimator-form>
     {% csrf_token %}
     <div class="estimator-layout">
@@ -226,7 +226,7 @@
                 <a class="btn btn-outline-primary btn-sm saved-estimate-details" href="?estimate={{ estimate.pk }}{% if saved_estimates.has_previous %}&amp;page={{ saved_estimates.number }}{% endif %}#latest-results" aria-label="View Details for {{ estimate.photo_name|default:'saved estimate' }}">View Details <i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></a>
             </article>
         {% empty %}
-            <div class="estimator-empty"><i class="bi bi-folder" aria-hidden="true"></i><strong>No rooster age estimates saved yet.</strong><p>Your saved results will appear here after an analysis.</p></div>
+            <div class="estimator-empty"><i class="bi bi-folder" aria-hidden="true"></i><strong>No chicken age estimates saved yet.</strong><p>Your saved results will appear here after an analysis.</p></div>
         {% endfor %}
     </div>
     {% if saved_estimates.has_other_pages %}
@@ -244,7 +244,7 @@
 
 {% block extra_js %}
 <script src="{% static 'js/record_help.js' %}?v=1"></script>
-<script src="{% static 'js/estimator_upload.js' %}?v=3"></script>
+<script src="{% static 'js/estimator_upload.js' %}?v=4"></script>
 {{ results|json_script:"poultry-analysis-results" }}
 <script>
     document.addEventListener('DOMContentLoaded', function () {

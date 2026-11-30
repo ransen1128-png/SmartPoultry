@@ -4,8 +4,10 @@ from io import BytesIO
 import shutil
 import tempfile
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -23,8 +25,8 @@ from reports.models import Report
 from revenue.models import Revenue
 
 
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='verification@example.com')
 class RegistrationTests(TestCase):
-    @override_settings(REQUIRE_EMAIL_VERIFICATION=False)
     def test_new_account_requires_login_before_dashboard(self):
         response = self.client.post(reverse('register'), {
             'username': 'new-farm-owner',
@@ -39,8 +41,10 @@ class RegistrationTests(TestCase):
         self.assertContains(response, 'Registration Successful!')
         self.assertNotIn('_auth_user_id', self.client.session)
         account = get_user_model().objects.get(username='new-farm-owner')
-        self.assertTrue(account.is_active)
+        self.assertFalse(account.is_active)
         self.assertTrue(account.check_password('RegistrationTest123!'))
+        link = urlsplit(mail.outbox[0].body.split()[-1]).path
+        self.assertRedirects(self.client.post(link), reverse('login'))
         self.assertEqual(self.client.get(reverse('dashboard')).status_code, 302)
         login_response = self.client.post(reverse('login'), {
             'email': 'new-owner@example.com', 'password': 'RegistrationTest123!',
@@ -49,13 +53,7 @@ class RegistrationTests(TestCase):
         self.assertEqual(int(self.client.session['_auth_user_id']), account.pk)
 
 
-    @override_settings(REQUIRE_EMAIL_VERIFICATION=True,
-                       EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
-                       DEFAULT_FROM_EMAIL='smartpoultry@example.com')
     def test_verification_link_activates_the_account_once(self):
-        from django.core import mail
-        from urllib.parse import urlsplit
-
         email, password = 'verify-owner@example.com', 'RegistrationTest123!'
         response = self.client.post(reverse('register'), {
             'username': 'verify-farm-owner', 'email': email, 'password': password, 'password2': password,
@@ -76,9 +74,30 @@ class RegistrationTests(TestCase):
         account.refresh_from_db()
         self.assertTrue(account.is_active)
         self.assertIsNotNone(account.email_verified_at)
-        self.assertEqual(self.client.post(link).status_code, 400)
+        self.assertContains(self.client.post(link), 'already been used', status_code=400)
         self.assertRedirects(self.client.post(reverse('login'), {'email': email, 'password': password}),
                              reverse('dashboard'))
+
+    def test_expired_verification_link_can_be_resent(self):
+        from core.email_verification import SALT
+        from django.core import signing
+
+        email = 'expired-verification@example.com'
+        account = get_user_model().objects.create_user(
+            'pending-mail-owner', email=email, is_active=False, email_verification_pending=True,
+        )
+        token = signing.dumps({'id': account.pk, 'email': email}, salt=SALT)
+        with patch('core.email_verification.LINK_LIFETIME', -1):
+            self.assertContains(self.client.get(reverse('verify_registration', args=[token])),
+                                'verification link has expired', status_code=400)
+        url = reverse('resend_registration')
+        self.assertRedirects(self.client.post(url, {'email': email}), reverse('login'))
+        self.assertRedirects(self.client.post(url, {'email': email}), reverse('login'))
+        self.assertEqual(len(mail.outbox), 1)
+        fresh_link = urlsplit(mail.outbox[0].body.split()[-1]).path
+        self.assertRedirects(self.client.post(fresh_link), reverse('login'))
+        account.refresh_from_db()
+        self.assertTrue(account.is_active)
 
 
 class BranchTrackingTests(TestCase):
@@ -289,8 +308,13 @@ class MortalityProductionDisplayTests(TestCase):
         ])
         self.client.force_login(owner)
         url = reverse('production_records')
-        first = self.client.get(url)
-        second = self.client.get(url, {'page': 2})
+        filters = {'q': '01', 'branch': 'unassigned', 'product': 'eggs', 'sort': 'oldest'}
+        first = self.client.get(url, filters)
+        second = self.client.get(url, {**filters, 'page': 2})
+        self.assertContains(first, 'q=01&amp;branch=unassigned&amp;product=eggs&amp;sort=oldest&amp;page=2')
+        self.assertEqual(first.context['records'][0].date, date(2026, 8, 12))
+        self.assertEqual(list(first.context['totals']), list(second.context['totals']))
+        self.assertEqual(first.context['totals'][0]['available'], 510)
         self.assertContains(first, 'Next page')
         self.assertContains(second, 'Previous page')
         self.assertEqual((len(first.context['records']), len(second.context['records'])), (50, 1))

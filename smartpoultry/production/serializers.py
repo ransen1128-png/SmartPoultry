@@ -149,5 +149,5 @@ class HealthRecordSerializer(ProductionEntrySerializer):
     class Meta:
         model = HealthRecord
         fields = ['id', 'flock', 'health_status', 'disease_name', 'treatment', 'medication',
-                  'vaccination_name', 'medicine_cost', 'date', 'notes', 'created_at']
+                  'vaccination_name', 'affected_birds', 'existing_expense', 'medicine_cost', 'date', 'notes', 'created_at']
         read_only_fields = ['id', 'created_at']

@@ -26,7 +26,7 @@
                         <div class="mb-3">
                             <p class="form-label">Address (Optional)</p>
                             <div class="row g-2">
-                                <div class="col-sm-6"><label for="farmCity">City</label><input id="farmCity" name="city" class="form-control" maxlength="120" value="{{ request.POST.city }}"></div>
+                                <div class="col-sm-6"><label for="farmCity">City or municipality</label><input id="farmCity" name="city" class="form-control" maxlength="120" value="{{ request.POST.city }}"></div>
                                 <div class="col-sm-6"><label for="farmProvince">Province</label><input id="farmProvince" name="province" class="form-control" maxlength="120" value="{{ request.POST.province }}"></div>
                                 <div class="col-sm-6"><label for="farmBarangay">Barangay</label><input id="farmBarangay" name="barangay" class="form-control" maxlength="120" value="{{ request.POST.barangay }}"></div>
                                 <div class="col-sm-6"><label for="farmSitio">Sitio / Barrio</label><input id="farmSitio" name="sitio" class="form-control" maxlength="120" value="{{ request.POST.sitio }}"></div>
@@ -51,6 +51,19 @@
         </div>
     </div>
     {% else %}
+    {% if farm.address_needs_completion %}
+    <details class="panel-card mb-3" {% if request.POST.action == 'update_farm_address' %}open{% endif %}>
+        <summary>Complete the main farm address</summary>
+        <form class="row g-2 mt-2" method="post">
+            {% csrf_token %}<input type="hidden" name="action" value="update_farm_address">
+            <div class="col-sm-6"><label for="editFarmProvince">Province</label><input id="editFarmProvince" name="province" class="form-control" value="{{ request.POST.province|default:farm.province }}" maxlength="120" required></div>
+            <div class="col-sm-6"><label for="editFarmCity">City or municipality</label><input id="editFarmCity" name="city" class="form-control" value="{{ request.POST.city|default:farm.city }}" maxlength="120" required></div>
+            <div class="col-sm-6"><label for="editFarmBarangay">Barangay</label><input id="editFarmBarangay" name="barangay" class="form-control" value="{{ request.POST.barangay|default:farm.barangay }}" maxlength="120" required></div>
+            <div class="col-sm-6"><label for="editFarmSitio">Barrio or sitio (optional)</label><input id="editFarmSitio" name="sitio" class="form-control" value="{{ request.POST.sitio|default:farm.sitio }}" maxlength="120"></div>
+            <div class="col-12"><button class="btn btn-primary btn-sm" type="submit">Save Address</button></div>
+        </form>
+    </details>
+    {% endif %}
     <section class="card shadow-sm" aria-labelledby="farmBranchesTitle">
         <div class="card-body">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">

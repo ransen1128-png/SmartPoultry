@@ -138,8 +138,7 @@ def index(request):
                 return redirect('dashboard')
             login_error = 'Incorrect email or password. Please try again.'
     return render(request, 'index.html', {'login_error': login_error, 'email_error': email_error,
-        'password_error': password_error, 'login_email': identifier,
-        'offer_resend_verification': settings.REQUIRE_EMAIL_VERIFICATION})
+        'password_error': password_error, 'login_email': identifier})
 
 
 @sensitive_post_parameters('password', 'password2', 'answer_one', 'answer_two')
@@ -148,7 +147,7 @@ def register(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
 
-    error = None
+    error = password_error = None
     from .recovery_questions import RecoverySetupForm
     recovery_form = RecoverySetupForm(request.POST if request.method == 'POST' else None)
     if request.method == 'POST':
@@ -159,7 +158,7 @@ def register(request):
         if not username or not email or not password or not password2:
             error = 'Please fill out all fields.'
         elif password != password2:
-            error = 'Passwords do not match.'
+            password_error = 'Passwords do not match.'
         elif User.objects.filter(username=username).exists():
             error = 'Username already taken.'
         elif User.objects.filter(email__iexact=email).exists():
@@ -169,29 +168,31 @@ def register(request):
         else:
             try:
                 validate_email(email)
-                validate_password(password, User(username=username, email=email))
             except ValidationError as exc:
                 error = ' '.join(exc.messages)
-            else:
+            if not error:
+                try:
+                    validate_password(password, User(username=username, email=email))
+                except ValidationError as exc:
+                    password_error = ' '.join(exc.messages)
+            if not error and not password_error:
                 from smtplib import SMTPException
                 from .email_backend import EmailDeliveryError
                 from .email_verification import send_verification
-                needs_verification = settings.REQUIRE_EMAIL_VERIFICATION
                 try:
                     with transaction.atomic():
                         user = User.objects.create_user(username=username, email=email, password=password,
-                                                        is_active=not needs_verification,
-                                                        email_verification_pending=needs_verification)
+                                                        is_active=False,
+                                                        email_verification_pending=True)
                         recovery_form.save(user)
-                        if needs_verification and not send_verification(request, user):
+                        if not send_verification(request, user):
                             raise EmailDeliveryError('Verification email was not sent.')
                 except (EmailDeliveryError, ImproperlyConfigured, SMTPException, OSError):
                     error = 'The verification email could not be sent. Please try again.'
                 else:
-                    notice = 'Check your email for the verification link before logging in.' if needs_verification else 'Your account has been created.'
-                    messages.success(request, notice, extra_tags='account-created')
+                    messages.success(request, 'Check your email for the verification link before logging in.', extra_tags='account-created')
                     return redirect('login')
-    return render(request, 'register.html', {'error': error, 'recovery_form': recovery_form})
+    return render(request, 'register.html', {'error': error, 'password_error': password_error, 'recovery_form': recovery_form})
 
 
 @require_http_methods(['GET', 'POST'])
@@ -603,7 +604,7 @@ def farm_branches(request):
                 farm_date = None
             contact_email = request.POST.get('contact_email', '').strip()
             contact_phone = request.POST.get('contact_phone', '').strip()
-            from .branch_management import ADDRESS_FIELDS
+            from .branch_management import ADDRESS_COMPONENT_ERROR, ADDRESS_FIELDS, multiple_address_values
             address_parts = {field: request.POST.get(field, '').strip() for field in ADDRESS_FIELDS}
 
             if not farm_name or not established_date or not contact_email or not contact_phone:
@@ -612,6 +613,8 @@ def farm_branches(request):
                 messages.error(request, 'Enter a valid farm establishment date.')
             elif farm_date > timezone.localdate():
                 messages.error(request, 'The farm establishment date cannot be in the future.')
+            elif any(multiple_address_values(part) for part in address_parts.values()):
+                messages.error(request, ADDRESS_COMPONENT_ERROR)
             elif any(len(part) > 120 for part in address_parts.values()):
                 messages.error(request, 'Each address field must be at most 120 characters.')
             elif any(address_parts.values()) and not all(address_parts[field] for field in ADDRESS_FIELDS[:3]):
@@ -635,8 +638,20 @@ def farm_branches(request):
                 except Exception:
                     messages.error(request, 'Unable to create farm profile. Please check your input.')
         else:
-            from .branch_management import branch_page
-            return branch_page(request, farm)
+            if request.POST.get('action') == 'update_farm_address':
+                from .branch_management import ADDRESS_COMPONENT_ERROR, ADDRESS_FIELDS, multiple_address_values
+                address = {field: request.POST.get(field, '').strip() for field in ADDRESS_FIELDS}
+                if any(multiple_address_values(part) for part in address.values()):
+                    messages.error(request, ADDRESS_COMPONENT_ERROR)
+                elif any(len(part) > 120 for part in address.values()) or not all(address[field] for field in ADDRESS_FIELDS[:3]):
+                    messages.error(request, 'Enter one province, city or municipality, and barangay, each up to 120 characters.')
+                else:
+                    Farm.objects.filter(pk=farm.pk, owner=request.user).update(**address, updated_at=timezone.now())
+                    messages.success(request, 'Farm address updated successfully.')
+                    return redirect('farm_branches')
+            else:
+                from .branch_management import branch_page
+                return branch_page(request, farm)
 
     from .branch_management import branch_page, branch_context
     if farm:
@@ -982,10 +997,9 @@ def analytics_view(request):
     ]
 
     predicted_revenue = trend_forecast(revenue_forecast_source, 6)
-    historical_predictions = []
-    for month in history_months:
-        earlier = [float(revenue_by_month[prior]) for prior in history_months if prior < month and prior in revenue_by_month]
-        historical_predictions.append(trend_forecast(earlier, 1)[0] if len(earlier) >= 2 and month in revenue_by_month else None)
+    revenue_chart_end = max(revenue_by_month, default=current_month_start)
+    revenue_chart_history = [add_months(revenue_chart_end, offset) for offset in range(-5, 1)]
+    revenue_chart_future = [add_months(revenue_chart_end, offset) for offset in range(1, 7)]
     predicted_expenses = trend_forecast(expense_forecast_source, 6)
     predicted_profit = [
         round(predicted_revenue[index] - predicted_expenses[index], 2)
@@ -1054,12 +1068,14 @@ def analytics_view(request):
     )
     actual_records.sort(key=lambda row:row['date'],reverse=True)
 
-    all_months = history_months + future_months
     chart_data = {
         'actualVsPredicted': {
-            'labels': [capfirst(month.strftime('%b %Y')) for month in all_months],
-            'actualRevenue': actual_revenue + [None for _ in future_months],
-            'predictedRevenue': historical_predictions + predicted_revenue,
+            'labels': [capfirst(month.strftime('%b %Y')) for month in revenue_chart_history + revenue_chart_future],
+            'actualRevenue': [float(revenue_by_month[month]) if month in revenue_by_month else None
+                              for month in revenue_chart_history] + [None] * len(revenue_chart_future),
+            'predictedRevenue': [None] * len(revenue_chart_history) + (
+                predicted_revenue if revenue_by_month else [None] * len(revenue_chart_future)
+            ),
         },
         'profit': {
             'labels': [capfirst(month.strftime('%b %Y')) for month in future_months],
@@ -1546,16 +1562,56 @@ def reports_view(request):
 
 @login_required(login_url='login')
 def production_records_view(request):
-    """Production records page."""
+    """Filter and sort owned records before paginating available batches."""
     from production.models import ProductionRecord
-    from django.db.models import Sum,Value,DecimalField,F
+    from revenue.models import Revenue
+    from django.db.models import DecimalField, F, OuterRef, Subquery, Value
     from django.db.models.functions import Coalesce
-    batches = ProductionRecord.objects.select_related('flock','branch').filter(user=request.user).exclude(flock__status='inactive').exclude(branch__status='inactive').exclude(flock__branch__status='inactive').annotate(
-        _sold_quantity=Coalesce(Sum('revenue_sales__quantity'),Value(0),output_field=DecimalField(max_digits=12,decimal_places=2)),
-    ).annotate(_available=F('quantity')-F('_sold_quantity'))
-    records = Paginator(batches.filter(_available__gt=0).order_by('branch__name', '-date', '-pk'), 50).get_page(request.GET.get('page'))
-    production_history = batches.filter(_available__lte=0)
-    return render(request, 'production_records.html', {'records': records, 'production_history':production_history})
+
+    branches = Branch.objects.filter(farm__owner=request.user).order_by('name', 'pk')
+    branch = request.GET.get('branch', '')
+    product = request.GET.get('product', '')
+    query = request.GET.get('q', '').strip()[:120]
+    sort = request.GET.get('sort', 'newest')
+    orderings = {
+        'newest': ('-date', '-pk'), 'oldest': ('date', 'pk'),
+        'available': ('-_available', '-date', '-pk'),
+    }
+    sold_by_batch = Revenue.objects.filter(production_id=OuterRef('pk')).order_by().values('production_id')
+    sold_by_batch = sold_by_batch.annotate(total=Sum('quantity')).values('total')
+    batches = (ProductionRecord.objects.select_related('flock', 'branch')
+        .filter(user=request.user).exclude(flock__status='inactive').exclude(branch__status='inactive')
+        .exclude(flock__branch__status='inactive')
+        .annotate(_sold_quantity=Coalesce(Subquery(sold_by_batch), Value(0),
+                                        output_field=DecimalField(max_digits=15, decimal_places=2)))
+        .annotate(_available=F('quantity') - F('_sold_quantity')))
+    if branch == 'unassigned':
+        batches = batches.filter(branch__isnull=True)
+    elif is_record_id(branch):
+        batches = batches.filter(branch__in=branches.filter(pk=branch))
+    else:
+        branch = ''
+    if product in dict(ProductionRecord.PRODUCT_TYPES):
+        batches = batches.filter(product_type=product)
+    else:
+        product = ''
+    if query:
+        batches = batches.filter(Q(flock__flock_id__icontains=query) | Q(branch__name__icontains=query))
+    if sort not in orderings:
+        sort = 'newest'
+    available = batches.filter(_available__gt=0)
+    records = Paginator(available.order_by(*orderings[sort]), 50).get_page(request.GET.get('page'))
+    totals = available.order_by().values('product_type', 'unit').annotate(
+        produced=Sum('quantity'), sold=Sum('_sold_quantity'), available=Sum('_available'),
+    ).order_by('product_type', 'unit')
+    query_params = request.GET.copy()
+    query_params.pop('page', None)
+    return render(request, 'production_records.html', {
+        'records': records, 'production_history': batches.filter(_available__lte=0),
+        'branches': branches, 'selected_branch': branch, 'selected_product': product,
+        'product_choices': ProductionRecord.PRODUCT_TYPES, 'query': query, 'sort': sort,
+        'totals': totals, 'query_params': query_params.urlencode(),
+    })
 
 
 @login_required(login_url='login')

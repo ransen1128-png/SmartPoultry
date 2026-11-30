@@ -24,7 +24,7 @@ class ReportViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def generate(self, request):
-        """Generate a report using an explicit monthly range or the farm's calendar."""
+        """Generate a report using an explicitly selected range or the farm's calendar."""
         period = request.data.get('report_type')
         if period not in ('daily', 'weekly', 'monthly', 'annual'):
             return Response({'report_type': 'Choose Daily, Weekly, Monthly or Annual.'},
@@ -39,7 +39,7 @@ class ReportViewSet(viewsets.ModelViewSet):
         else:
             start = today
         end = today
-        if period == 'monthly' and ('start_date' in request.data or 'end_date' in request.data):
+        if 'start_date' in request.data or 'end_date' in request.data:
             start = request.data.get('start_date')
             end = request.data.get('end_date')
         serializer = self.get_serializer(data={

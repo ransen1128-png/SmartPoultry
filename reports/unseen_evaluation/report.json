@@ -1,9 +1,17 @@
 {
   "independent_evaluation_executed": false,
   "source_images_unchanged": true,
-  "generated_utc": "2026-11-18T13:15:04.555440+00:00",
+  "generated_utc": "2026-11-30T05:31:31.255760+00:00",
   "seed": 2026,
   "known_distinct_photos": 151,
+  "panel_target": {
+    "absolute_error_tolerance_months": 1,
+    "required_percent": 90,
+    "evaluated_images": 0,
+    "evaluated_chickens": 0,
+    "measured_percent": null,
+    "met": null
+  },
   "limitation": "Hash screening cannot establish chicken identity. Provenance requires human confirmation against training history.",
   "status": "blocked_no_verified_unseen_manifest",
   "existing_source_files": 46,

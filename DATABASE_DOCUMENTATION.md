@@ -21,6 +21,7 @@ erDiagram
     core_branch o|--o{ flocks_flock : houses
     flocks_flock ||--o{ production_healthrecord : has
     production_healthrecord o|--o| expenses_expense : generates
+    production_healthrecord o|--o| expenses_expense : links_existing
     accounts_userprofile ||--o{ reports_report : saves
 ```
 
@@ -110,7 +111,9 @@ Stores farm profile information.
 | `id`, `flock_id`, `date` | Health record primary key, flock, and observation date |
 | `health_status`, `disease_name` | Flock health status and disease name when applicable |
 | `vaccination_name`, `medication`, `treatment`, `notes` | Recorded care |
-| `medicine_cost` | Separate medicine purchase cost. A positive cost creates one linked expense. |
+| `affected_birds` | Positive count for a new disease record. Older records can retain an unknown count. |
+| `existing_expense_id` | Optional unique reference to an existing medicine expense for the same owner and branch. Deleting a health record preserves this expense. |
+| `medicine_cost` | Separate medicine purchase cost. A positive cost creates one expense and cannot be combined with an existing expense link. |
 
 ### `flocks_flock`
 
@@ -267,4 +270,12 @@ Stores user feedback.
 
 ## Email verification configuration
 
-Set `REQUIRE_EMAIL_VERIFICATION=true` with a working outbound mail backend and `DEFAULT_FROM_EMAIL`. For the Resend backend, set `RESEND_API_KEY` and use a sender authorized by that provider. Accounts created before this migration retain their current access. New verification links expire after 48 hours.
+New public registrations require email verification before sign-in. Configure a working outbound mail backend and `DEFAULT_FROM_EMAIL`. For the Resend backend, set `RESEND_API_KEY` and use a sender authorized by that provider. Accounts created before this migration retain their current access. Links expire after 48 hours and can be requested again from Login.
+
+## Defense revision migration notes
+
+1. Back up the target PostgreSQL database and confirm it can be restored. Validate the migration on a restored copy before upgrading production.
+2. Core migration 0018 adds the four address columns to farms and branches. It retains original address and location text. The Farm page flags missing province, city or municipality, or barangay. The owner can fill those fields without having to guess the contents of an old address. Barrio or sitio is optional.
+3. Accounts migrations 0003 through 0005 create the profile table, backfill it by existing account ID, and remove the duplicate profile fields from the credentials table. Existing roles, authentication flags, password hashes, and account IDs retain their values.
+4. Production 0008 and 0009 and Expenses 0008 add the medicine cost, affected-bird count, and medicine expense relationships. Existing health, expense, and production records retain their original values. Historical unknown affected counts remain empty. A manually linked expense remains in the ledger when the health record is removed. An expense created from the health record follows that record.
+5. Apply migrations using `python smartpoultry/manage.py migrate`. Verify migrated sign-in and roles, legacy address completion, financial totals, and both PDF report periods. Configure and check outbound email before deploying the mandatory verification workflow. Rehearse rollback on a copy and retain a backup for any schema rollback after new records are created.

@@ -277,6 +277,10 @@ class HealthRecord(models.Model):
     disease_name = models.CharField(max_length=100, blank=True)
     treatment = models.TextField(blank=True)
     medication = models.CharField(max_length=255, blank=True)
+    affected_birds = models.PositiveIntegerField(null=True, blank=True)
+    existing_expense = models.OneToOneField(
+        'expenses.Expense', null=True, blank=True, on_delete=models.SET_NULL, related_name='linked_health_record',
+    )
     medicine_cost = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     vaccination_name = models.CharField(max_length=100, blank=True)
     date = models.DateField()
@@ -286,11 +290,22 @@ class HealthRecord(models.Model):
 
     def clean(self):
         from core.input_rules import record_date_error
-        original = type(self).objects.filter(pk=self.pk).values_list('date', flat=True).first() if self.pk else None
-        if error := record_date_error(self.date, original):
+        original = (type(self).objects.filter(pk=self.pk).values('date', 'affected_birds', 'disease_name').first()
+                    if self.pk else None) or {}
+        if error := record_date_error(self.date, original.get('date')):
             raise ValidationError({'date': error})
         if self.medicine_cost is not None and self.medicine_cost < 0:
             raise ValidationError({'medicine_cost': 'Medicine cost cannot be negative.'})
+        legacy_missing_count = original.get('affected_birds') is None and original.get('disease_name') == self.disease_name
+        if self.disease_name and (self.affected_birds == 0 or (self.affected_birds is None and not legacy_missing_count)):
+            raise ValidationError({'affected_birds': 'Enter a positive count of affected birds.'})
+        if self.existing_expense_id and self.flock_id:
+            expense = self.existing_expense
+            if self.medicine_cost:
+                raise ValidationError({'medicine_cost': 'Use an existing expense or enter a new purchase cost.'})
+            if (expense.user_id != self.flock.user_id or expense.branch_id != self.flock.branch_id
+                    or expense.expense_type != 'medicine' or expense.health_record_id is not None):
+                raise ValidationError({'existing_expense': 'Choose an existing medicine expense for the selected flock branch.'})
         if self.medicine_cost and not self.medication.strip():
             raise ValidationError({'medication': 'Enter the name of the purchased medicine.'})
 

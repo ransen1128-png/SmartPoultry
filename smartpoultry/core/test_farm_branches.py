@@ -65,6 +65,17 @@ class FarmBranchesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(self.client.get(self.url, {'q': 'Upper Hill'}), 'Upper Hill, Lahug, Cebu City, Cebu')
 
+    def test_legacy_farm_address_can_be_completed_without_erasing_original(self):
+        self.assertContains(self.client.get(self.url), 'Address needs completion')
+        response = self.client.post(self.url, {
+            'action': 'update_farm_address', 'city': 'Cebu City', 'province': 'Cebu',
+            'barangay': 'Lahug', 'sitio': 'Upper Hill',
+        }, follow=True)
+        self.assertNotContains(response, 'Address needs completion')
+        self.farm.refresh_from_db()
+        self.assertEqual(self.farm.display_address, 'Upper Hill, Lahug, Cebu City, Cebu')
+        self.assertEqual(self.farm.address, 'Original address')
+
     def test_first_and_subsequent_branches_preserve_original_farm_and_order(self):
         for name in ('Zulu Branch','Alpha Branch'):
             response=self.post(branch_name=name)
@@ -205,7 +216,7 @@ class FarmBranchesBrowserTests(StaticLiveServerTestCase):
                     page.get_by_role('button', name='Add Branch', exact=True).first.click()
                     page.wait_for_function("!bootstrap.Modal.getInstance(document.querySelector('#addBranchModal'))._isTransitioning")
                     modal.get_by_label('Branch Name', exact=True).fill('Existing Branch')
-                    modal.get_by_label('City', exact=True).fill('Attempted city')
+                    modal.get_by_label('City or municipality', exact=True).fill('Attempted city')
                     modal.get_by_label('Province', exact=True).fill('Test province')
                     modal.get_by_label('Barangay', exact=True).fill('Test barangay')
                     modal.get_by_label('Contact Number', exact=True).fill('09123456789')
@@ -229,7 +240,7 @@ class FarmBranchesBrowserTests(StaticLiveServerTestCase):
                     page.locator('#appConfirmDialogConfirm').click()
                     expect(modal).not_to_be_visible()
                     expect(modal.locator('[name=branch_name]')).to_have_value('')
-                    expect(modal.get_by_label('City', exact=True)).to_have_value('')
+                    expect(modal.get_by_label('City or municipality', exact=True)).to_have_value('')
                     expect(modal.locator('[name=contact_number]')).to_have_value('')
                     expect(modal.locator('[name=status]')).to_have_value('active')
                     expect(modal.locator('[data-branch-error], .sp-field-error, .is-invalid')).to_have_count(0)
@@ -273,7 +284,7 @@ class FarmBranchesBrowserTests(StaticLiveServerTestCase):
                 expect(modal).not_to_be_visible()
                 page.get_by_role('button',name='Add Branch',exact=True).first.click()
                 modal.get_by_label('Branch Name',exact=True).fill('North Branch')
-                modal.get_by_label('City',exact=True).fill('North city')
+                modal.get_by_label('City or municipality',exact=True).fill('North city')
                 modal.get_by_label('Province',exact=True).fill('North province')
                 modal.get_by_label('Barangay',exact=True).fill('North barangay')
                 modal.get_by_label('Contact Number',exact=True).fill('09123456789')

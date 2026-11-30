@@ -50,6 +50,7 @@
     <path class="line" d="M540 280 H570 V920 H550"/>
     <path class="line" d="M250 310 H300 V995 H330"/>
     <path class="line" d="M1175 556 H1135 V748 H1115"/>
+    <path class="line" stroke-dasharray="6 4" d="M1175 599 H1153 V826 H1115"/>
     <circle class="dot" cx="60" cy="940" r="5"/>
     <circle class="dot" cx="280" cy="1037" r="5"/>
     <circle class="dot" cx="550" cy="920" r="5"/>
@@ -118,7 +119,7 @@
     <text class="field" x="12" y="174">LastUpdated</text>
   </g>
 
-  <g id="feed" transform="translate(1190 590)">
+  <g id="feed" transform="translate(930 558)">
     <rect class="table" width="170" height="106"/>
     <rect class="head" width="170" height="30"/>
     <text class="head-text" x="85" y="15">FeedType</text>
@@ -206,7 +207,7 @@
   </g>
 
   <g id="health" transform="translate(1175 365)">
-    <rect class="table" width="220" height="214"/>
+    <rect class="table" width="220" height="250"/>
     <rect class="head" width="220" height="30"/>
     <text class="head-text" x="110" y="15">HealthRecord</text>
     <text class="field pk" x="12" y="48">HealthRecordID</text>
@@ -218,6 +219,8 @@
     <text class="field" x="12" y="156">VaccinationName</text>
     <text class="field" x="12" y="174">Date</text>
     <text class="field" x="12" y="192">MedicineCost</text>
+    <text class="field" x="12" y="210">AffectedBirds</text>
+    <text class="field" x="12" y="228">ExistingExpenseID (unique FK)</text>
   </g>
 
   <g id="revenue" transform="translate(640 665)">

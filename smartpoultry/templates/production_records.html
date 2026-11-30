@@ -24,6 +24,20 @@
     <li>New broiler production entries recorded in chicken units reduce the live flock count. Older entries require confirmation before applying the deduction.</li>
     <li>Weight measurements are not converted into chicken counts.</li>
 </ul></div>
+<form method="get" class="panel-card row g-2 align-items-end mb-3">
+    <div class="col-sm"><label for="productionSearch" class="form-label">Search flock or branch</label><input id="productionSearch" class="form-control" name="q" value="{{ query }}" maxlength="120"></div>
+    <div class="col-sm"><label for="productionBranch" class="form-label">Branch</label><select id="productionBranch" class="form-select" name="branch">
+        <option value="">All branches</option><option value="unassigned" {% if selected_branch == 'unassigned' %}selected{% endif %}>Unassigned</option>
+        {% for branch in branches %}<option value="{{ branch.pk }}" {% if selected_branch == branch.pk|stringformat:"s" %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+    </select></div>
+    <div class="col-sm"><label for="productionProduct" class="form-label">Product</label><select id="productionProduct" class="form-select" name="product">
+        <option value="">All products</option>{% for value, label in product_choices %}<option value="{{ value }}" {% if selected_product == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+    <div class="col-sm"><label for="productionSort" class="form-label">Sort by</label><select id="productionSort" class="form-select" name="sort">
+        <option value="newest">Newest first</option><option value="oldest" {% if sort == 'oldest' %}selected{% endif %}>Oldest first</option><option value="available" {% if sort == 'available' %}selected{% endif %}>Most stock available</option>
+    </select></div>
+    <div class="col-sm-auto"><button class="btn btn-primary" type="submit">Apply</button></div>
+</form>
 <div class="panel-card production-records-panel">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0" id="availableProductionTable">
@@ -40,12 +54,7 @@
                 </tr>
             </thead>
             <tbody>
-                {% regroup records by branch.name|default:"Unassigned" as branch_records %}
-                {% for branch in branch_records %}
-                    <tr class="table-light">
-                        <td colspan="10"><strong>{{ branch.grouper }}</strong></td>
-                    </tr>
-                    {% for record in branch.list|dictsortreversed:"date" %}
+                {% for record in records %}
                         <tr data-production-id="{{ record.pk }}">
                             <td>{{ record.branch.name|default:"Unassigned" }}</td>
                             <td>{{ record.date|date:"M d, Y" }}</td>
@@ -71,7 +80,6 @@
                                 </div>
                             </td>
                         </tr>
-                    {% endfor %}
                 {% empty %}
                     <tr>
                         <td colspan="10"><div class="production-empty-state">
@@ -88,10 +96,22 @@
 </div>
 {% if records.has_other_pages %}
 <nav class="d-flex justify-content-center align-items-center gap-2 mt-3" aria-label="Production record pages">
-    {% if records.has_previous %}<a class="btn btn-sm btn-outline-primary" rel="prev" href="?page={{ records.previous_page_number }}">Previous page</a>{% endif %}
+    {% if records.has_previous %}<a class="btn btn-sm btn-outline-primary" rel="prev" href="?{% if query_params %}{{ query_params }}&amp;{% endif %}page={{ records.previous_page_number }}">Previous page</a>{% endif %}
     <span>Page {{ records.number }} of {{ records.paginator.num_pages }}</span>
-    {% if records.has_next %}<a class="btn btn-sm btn-outline-primary" rel="next" href="?page={{ records.next_page_number }}">Next page</a>{% endif %}
+    {% if records.has_next %}<a class="btn btn-sm btn-outline-primary" rel="next" href="?{% if query_params %}{{ query_params }}&amp;{% endif %}page={{ records.next_page_number }}">Next page</a>{% endif %}
 </nav>
+{% endif %}
+{% if totals %}
+<div class="panel-card mt-3">
+    <h2 class="h6">Totals across all matching available batches</h2>
+    <div class="table-responsive"><table class="table mb-0">
+        <thead><tr><th scope="col">Product</th><th scope="col">Unit</th><th scope="col">Produced</th><th scope="col">Sold</th><th scope="col">Available</th></tr></thead>
+        <tbody>{% for total in totals %}<tr>
+            <td>{% for value, label in product_choices %}{% if total.product_type == value %}{{ label }}{% endif %}{% endfor %}</td>
+            <td>{{ total.unit }}</td><td>{{ total.produced|floatformat:"-2" }}</td><td>{{ total.sold|floatformat:"-2" }}</td><td>{{ total.available|floatformat:"-2" }}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+</div>
 {% endif %}
 <div class="modal fade" id="productionHistoryPanel" tabindex="-1" aria-labelledby="productionHistoryTitle" aria-hidden="true">
 <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">

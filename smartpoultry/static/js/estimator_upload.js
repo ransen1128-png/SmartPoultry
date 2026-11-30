@@ -35,6 +35,7 @@
     let currentForm = null;
     for (const form of document.querySelectorAll('[data-estimator-form]')) {
         form.addEventListener('submit', event => {
+            if (event.defaultPrevented) return;
             if (currentForm) {
                 event.preventDefault();
                 return;

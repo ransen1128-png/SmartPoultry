@@ -170,6 +170,7 @@ classDiagram
 
     class HealthRecord {
         +decimal medicine_cost
+        +int affected_birds
         +string health_status
         +string disease_name
         +text treatment
@@ -231,7 +232,8 @@ classDiagram
     AccountDetails "0..*" --> "0..1" Farm : assigned_to
     Farm "1" --> "0..*" Branch : contains
     Branch "0..1" --> "0..*" Flock : houses
-    HealthRecord "0..1" --> "0..1" Expense : medicine_expense
+    HealthRecord "0..1" --> "0..1" Expense : creates_medicine_expense
+    HealthRecord "0..1" --> "0..1" Expense : links_existing_expense
     UserProfile "1" --> "0..*" Notification : receives
     UserProfile "1" --> "0..1" NotificationPreference : configures
 

@@ -21,7 +21,7 @@
                     <th>Flock ID</th>
                     <th>Status</th>
                     <th>Vaccination</th>
-                    <th>Disease</th>
+                    <th>Disease or condition</th><th>Affected birds</th>
                     <th>Medication / treatment</th>
                     <th>Medicine Cost</th>
                     <th>Notes</th>
@@ -36,9 +36,9 @@
                         <td>{{ record.flock.flock_id }}</td>
                         <td>{{ record.get_health_status_display }}</td>
                         <td>{{ record.vaccination_name|default:"-" }}</td>
-                        <td>{{ record.disease_name|default:"-" }}</td>
+                        <td>{{ record.disease_name|default:"-" }}</td><td>{{ record.affected_birds|default_if_none:"-" }}</td>
                         <td>{{ record.medication }}{% if record.medication and record.treatment %}; {% endif %}{{ record.treatment }}{% if not record.medication and not record.treatment %}-{% endif %}</td>
-                        <td>{% if record.medicine_cost %}?{{ record.medicine_cost|floatformat:2 }}{% else %}?{% endif %}</td>
+                        <td>{% if record.existing_expense_id %}&#8369;{{ record.existing_expense.amount|floatformat:2 }} (linked){% elif record.medicine_cost %}&#8369;{{ record.medicine_cost|floatformat:2 }}{% else %}&#8212;{% endif %}</td>
                         <td>{{ record.notes|default:"-"|truncatechars:80 }}</td>
                         <td class="text-end">
                             <div class="btn-group btn-group-sm">
@@ -51,7 +51,7 @@
                         </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="10" class="text-center text-muted py-4">No health records yet.</td></tr>
+                    <tr><td colspan="11" class="text-center text-muted py-4">No health records yet.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
