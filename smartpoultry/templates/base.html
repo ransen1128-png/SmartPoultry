@@ -114,6 +114,8 @@
                     <div class="sidebar-section">Poultry</div>
                     <a class="sidebar-link {% if request.path == '/farm/branches/' %}active{% endif %}" href="{% url 'farm_branches' %}" data-label="Farms">
                         <i class="bi bi-geo-alt-fill"></i><span class="sidebar-label">Farms</span></a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'farm_locations' %}active{% endif %}" href="{% url 'farm_locations' %}" data-label="Farm Locations">
+                        <i class="bi bi-map"></i><span class="sidebar-label">Farm Locations</span></a>
                     <a class="sidebar-link {% if request.path == '/flocks/' %}active{% endif %}" href="{% url 'flocks' %}" data-label="Flocks">
                         <i class="bi bi-grid-3x3-gap-fill"></i><span class="sidebar-label">Flocks</span></a>
                     <a class="sidebar-link {% if request.path == '/production-records/' %}active{% endif %}" href="{% url 'production_records' %}" data-label="Production Records">

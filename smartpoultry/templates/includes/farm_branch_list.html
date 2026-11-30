@@ -4,7 +4,7 @@
     <thead class="table-light"><tr><th scope="col">#</th><th scope="col">Branch Name</th><th scope="col">Address</th><th scope="col">Contact Number</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
     <tbody>
         {% if show_farm %}
-        <tr data-farm-row>
+        <tr id="location-farm-{{ farm.pk }}" data-farm-row data-details-modal="farmDetails">
             <td>1</td><td>{{ farm.name }}{% if has_branches %} <span class="badge bg-primary ms-1" data-main-branch-label>Main Branch</span>{% endif %}</td>
             <td>{{ farm.display_address|default:'—' }}{% if farm.address_needs_completion %} <span class="badge bg-warning text-dark">Address needs completion</span>{% endif %}</td><td>{{ farm.contact_phone }}</td>
             <td><span class="badge {% if farm.status == 'active' %}bg-success{% else %}bg-secondary{% endif %}">{{ farm.get_status_display }}</span></td>
@@ -12,7 +12,7 @@
         </tr>
         {% endif %}
         {% for branch in branches %}
-        <tr data-branch-id="{{ branch.pk }}">
+        <tr id="location-branch-{{ branch.pk }}" data-branch-id="{{ branch.pk }}" data-details-modal="branchDetails{{ branch.pk }}">
             <td>{% if show_farm %}{{ forloop.counter|add:'1' }}{% else %}{{ forloop.counter }}{% endif %}</td>
             <td>{{ branch.name }}</td><td>{{ branch.display_address|default:'—' }}{% if branch.address_needs_completion %} <span class="badge bg-warning text-dark">Address needs completion</span>{% endif %}</td><td>{{ branch.contact_number|default:'—' }}</td>
             <td><span class="badge {% if branch.status == 'active' %}bg-success{% else %}bg-secondary{% endif %}">{{ branch.get_status_display }}</span></td>
@@ -69,7 +69,7 @@
 </div>
 {% endfor %}
 {% else %}
-<div data-farm-row data-farm-information>
+<div id="location-farm-{{ farm.pk }}" data-farm-row data-farm-information>
     <dl class="row mb-0">
         <dt class="col-sm-4 mb-2">Farm Name</dt><dd class="col-sm-8 mb-2">{{ farm.name }}</dd>
         <dt class="col-sm-4 mb-2">Address</dt><dd class="col-sm-8 mb-2">{{ farm.display_address|default:'Not provided' }}{% if farm.address_needs_completion %} <span class="badge bg-warning text-dark">Address needs completion</span>{% endif %}</dd>

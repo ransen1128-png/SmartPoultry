@@ -587,6 +587,8 @@ def feedback_view(request):
 @login_required(login_url='login')
 def farm_branches(request):
     """List and create branches for the user's farm."""
+    from .farm_locations import address_changed, address_key, lookup_after_save
+
     farm = None
     try:
         farm = request.user.owned_farm
@@ -633,6 +635,7 @@ def farm_branches(request):
                         address=request.POST.get('farm_address', '').strip(),
                         **address_parts,
                     )
+                    lookup_after_save(farm)
                     messages.success(request, 'Farm profile created successfully. You can now add branches.')
                     return redirect('farm_branches')
                 except Exception:
@@ -646,7 +649,15 @@ def farm_branches(request):
                 elif any(len(part) > 120 for part in address.values()) or not all(address[field] for field in ADDRESS_FIELDS[:3]):
                     messages.error(request, 'Enter one province, city or municipality, and barangay, each up to 120 characters.')
                 else:
-                    Farm.objects.filter(pk=farm.pk, owner=request.user).update(**address, updated_at=timezone.now())
+                    with transaction.atomic():
+                        farm = get_object_or_404(Farm.objects.select_for_update(), pk=farm.pk, owner=request.user)
+                        previous_address = address_key(farm)
+                        for field, value in address.items():
+                            setattr(farm, field, value)
+                        changed = address_changed(farm, previous_address)
+                        farm.save(update_fields=[*address, 'confirmed_location_address', 'location_suggestions', 'updated_at'])
+                        if changed:
+                            lookup_after_save(farm)
                     messages.success(request, 'Farm address updated successfully.')
                     return redirect('farm_branches')
             else:

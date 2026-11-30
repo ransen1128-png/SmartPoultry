@@ -15,6 +15,7 @@ from . import admin_notifications
 from notifications.views import notification_preview
 from . import recovery_questions
 from . import health_records
+from . import farm_locations
 from .email_verification import resend_registration, verify_registration
 
 urlpatterns = [
@@ -89,6 +90,8 @@ urlpatterns = [
     path('notifications/', views.notifications_page, name='notifications_page'),
     path('notifications/preview/', notification_preview, name='notification_preview'),
     path('farm/branches/', views.farm_branches, name='farm_branches'),
+    path('farm/locations/', farm_locations.locations_page, name='farm_locations'),
+    path('farm/locations/<str:kind>/<int:pk>/', farm_locations.update_location, name='update_farm_location'),
 ]
 
 if settings.DEBUG:

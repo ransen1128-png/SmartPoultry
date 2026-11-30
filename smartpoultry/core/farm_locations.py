@@ -1,0 +1,201 @@
+"""Owner-scoped farm maps and address lookup."""
+import hashlib
+from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode, urlsplit
+
+import requests
+from django import forms
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST, require_safe
+
+from .models import Branch, Farm
+
+
+def lookup_address(record):
+    address = record.display_address.strip()
+    if address and address.rsplit(',', 1)[-1].strip().casefold() != 'philippines':
+        return f'{address}, Philippines'
+    return address
+
+
+def address_key(record):
+    normalized = ' '.join(lookup_address(record).casefold().split())
+    return hashlib.sha256(normalized.encode()).hexdigest()
+
+
+def address_changed(record, previous_key):
+    if address_key(record) != previous_key:
+        record.confirmed_location_address = ''
+        record.location_suggestions = {}
+        return True
+    return False
+
+
+def confirmed(record):
+    return (record.latitude is not None and record.longitude is not None
+            and record.confirmed_location_address == address_key(record))
+
+
+class PinForm(forms.Form):
+    latitude = forms.DecimalField(min_value=-90, max_value=90, max_digits=8, decimal_places=6)
+    longitude = forms.DecimalField(min_value=-180, max_value=180, max_digits=9, decimal_places=6)
+
+
+def geocode(address):
+    if not address:
+        return {'status': 'missing_address', 'matches': []}
+    endpoint = settings.FARM_GEOCODER_URL
+    # Farm addresses are sent only to an explicitly configured provider.
+    try:
+        parsed = urlsplit(endpoint)
+    except ValueError:
+        return {'status': 'unavailable', 'matches': []}
+    if parsed.scheme != 'https' or not parsed.hostname:
+        return {'status': 'unavailable', 'matches': []}
+    headers = {'User-Agent': settings.FARM_GEOCODER_USER_AGENT}
+    if settings.FARM_GEOCODER_TOKEN:
+        headers['Authorization'] = f'Bearer {settings.FARM_GEOCODER_TOKEN}'
+    try:
+        response = requests.get(
+            endpoint, params={'q': address, 'format': 'jsonv2', 'countrycodes': 'ph', 'limit': 5, 'addressdetails': 1},
+            headers=headers, timeout=(2, 3), allow_redirects=False,
+        )
+        response.raise_for_status()
+        results = response.json() if response.status_code == 200 else None
+    except (requests.RequestException, ValueError):
+        results = None
+    if not isinstance(results, list):
+        return {'status': 'unavailable', 'matches': []}
+
+    matches = []
+    for result in results[:5]:
+        if not isinstance(result, dict):
+            continue
+        country = result.get('address')
+        if isinstance(country, dict) and country.get('country_code', 'ph') != 'ph':
+            continue
+        try:
+            pin = PinForm({field: Decimal(str(result[key])).quantize(Decimal('.000001'))
+                           for field, key in [('latitude', 'lat'), ('longitude', 'lon')]})
+        except (KeyError, InvalidOperation):
+            continue
+        if pin.is_valid():
+            matches.append({
+                **{key: str(value) for key, value in pin.cleaned_data.items()},
+                'label': str(result.get('display_name') or address)[:512],
+            })
+    return {'status': 'suggested' if matches else 'no_match', 'matches': matches}
+
+
+def stored_suggestions(record):
+    cached = record.location_suggestions
+    return cached if cached.get('address_key') == address_key(record) else {}
+
+
+def refresh_suggestions(record):
+    current = stored_suggestions(record)
+    if confirmed(record) or current.get('status') in {'suggested', 'no_match', 'missing_address'}:
+        return
+    key = address_key(record)
+    result = geocode(lookup_address(record))
+    # Fetch remotely outside the transaction. Discard the response if the
+    # address or confirmation changed while the provider was working.
+    with transaction.atomic():
+        saved = type(record).objects.select_for_update().filter(pk=record.pk).first()
+        if saved and address_key(saved) == key and not confirmed(saved):
+            if stored_suggestions(saved).get('status') != 'suggested':
+                saved.location_suggestions = {'address_key': key, **result}
+                saved.save(update_fields=['location_suggestions'])
+
+
+def lookup_after_save(record):
+    if settings.FARM_GEOCODER_URL and lookup_address(record):
+        transaction.on_commit(lambda: refresh_suggestions(record), robust=True)
+
+
+def location_entry(record, kind):
+    key = f'{kind}-{record.pk}'
+    is_confirmed = confirmed(record)
+    details = f"{reverse('farm_branches')}?{urlencode({'location': key})}#location-{key}"
+    return {
+        'key': key, 'name': record.name, 'address': lookup_address(record),
+        'kind': 'Main farm' if kind == 'farm' else 'Branch',
+        'details': details, 'action': reverse('update_farm_location', args=[kind, record.pk]),
+        'confirmed': is_confirmed, 'needs_review': record.latitude is not None and not is_confirmed,
+        'latitude': record.latitude, 'longitude': record.longitude,
+        'address_key': address_key(record), 'lookup': stored_suggestions(record),
+    }
+
+
+@login_required(login_url='login')
+@require_safe
+def locations_page(request):
+    farm = Farm.objects.filter(owner=request.user).first()
+    entries = []
+    if farm:
+        entries = [location_entry(farm, 'farm')]
+        entries.extend(location_entry(branch, 'branch') for branch in farm.branches.all())
+    selected = next((entry for entry in entries if entry['key'] == request.GET.get('edit')), None)
+    pins = [{field: entry[field] for field in ('key', 'name', 'address', 'details', 'latitude', 'longitude')}
+            for entry in entries if entry['confirmed']]
+    return render(request, 'farm_locations.html', {
+        'entries': entries, 'selected': selected, 'pins': pins,
+        'tile_url': settings.FARM_MAP_TILE_URL,
+        'tile_attribution': settings.FARM_MAP_TILE_ATTRIBUTION,
+        'tile_attribution_url': settings.FARM_MAP_TILE_ATTRIBUTION_URL,
+        'geocoder_attribution': settings.FARM_GEOCODER_ATTRIBUTION,
+    })
+
+
+def get_record(user, kind, pk, *, lock=False):
+    if kind == 'farm':
+        queryset = Farm.objects.filter(owner=user)
+    elif kind == 'branch':
+        queryset = Branch.objects.filter(farm__owner=user)
+    else:
+        raise Http404
+    if lock:
+        queryset = queryset.select_for_update(of=('self',))
+    return get_object_or_404(queryset, pk=pk)
+
+
+@login_required(login_url='login')
+@require_POST
+def update_location(request, kind, pk):
+    record = get_record(request.user, kind, pk)
+    edit_url = f"{reverse('farm_locations')}?edit={kind}-{pk}#pin-editor"
+    action = request.POST.get('action')
+    if action == 'locate':
+        refresh_suggestions(record)
+        return redirect(edit_url)
+    if action != 'confirm':
+        raise Http404
+
+    form = PinForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Enter valid latitude (−90 to 90) and longitude (−180 to 180), with up to six decimal places.')
+        return redirect(edit_url)
+
+    with transaction.atomic():
+        # Match branch management's lock order and prevent stale submissions.
+        if kind == 'branch':
+            get_record(request.user, 'farm', record.farm_id, lock=True)
+        record = get_record(request.user, kind, pk, lock=True)
+        key = address_key(record)
+        if request.POST.get('address_key') != key:
+            messages.error(request, 'The saved address changed. Review it before saving a pin.')
+            return redirect(edit_url)
+        record.latitude = form.cleaned_data['latitude']
+        record.longitude = form.cleaned_data['longitude']
+        record.confirmed_location_address = key
+        record.location_suggestions = {}
+        record.save(update_fields=['latitude', 'longitude', 'confirmed_location_address', 'location_suggestions'])
+
+    messages.success(request, f'Location saved for {record.name}.')
+    return redirect('farm_locations')

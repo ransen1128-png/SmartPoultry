@@ -1,0 +1,265 @@
+from datetime import date
+from decimal import Decimal
+import importlib.util
+from pathlib import Path
+import unittest
+from unittest.mock import Mock, patch
+
+import requests
+from django.contrib.auth import get_user_model
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from .farm_locations import address_key, confirmed, geocode, refresh_suggestions
+from .models import Branch, Farm
+from .test_farm_branches import create_farm
+
+
+FARM_ADDRESS = {'province': 'Cebu', 'city': 'Argao', 'barangay': 'Poblacion', 'sitio': 'Upper Hill'}
+MATCHES = [
+    {'lat': '9.8813417', 'lon': '123.6014031', 'display_name': 'Poblacion, Argao, Cebu, Philippines'},
+    {'lat': '9.8962000', 'lon': '123.5783000', 'display_name': 'Argao, Cebu, Philippines'},
+]
+
+
+@override_settings(FARM_GEOCODER_URL='https://geocode.example.invalid/search', FARM_GEOCODER_TOKEN='test-token')
+class FarmLocationTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user('map-owner')
+        self.client.force_login(self.owner)
+        self.farms = reverse('farm_branches')
+        self.map = reverse('farm_locations')
+
+    def action(self, record, action, **fields):
+        kind = 'farm' if isinstance(record, Farm) else 'branch'
+        return self.client.post(reverse('update_farm_location', args=[kind, record.pk]),
+                                {'action': action, **fields})
+
+    def save_pin(self, record, latitude='9.881342', longitude='123.601403', key=None):
+        return self.action(record, 'confirm', address_key=address_key(record) if key is None else key,
+                           latitude=latitude, longitude=longitude)
+
+    def test_farm_and_branch_forms_lookup_addresses_then_require_confirmation(self):
+        with patch('core.farm_locations.requests.get') as request:
+            request.return_value = Mock(status_code=200, json=Mock(return_value=MATCHES))
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.farms, {
+                    'farm_name': 'Hill Farm', 'established_date': date(2000, 1, 1),
+                    'contact_email': 'owner@example.invalid', 'contact_phone': '09123456789', **FARM_ADDRESS,
+                })
+            self.assertRedirects(response, self.farms)
+            farm = Farm.objects.get(owner=self.owner)
+            self.assertFalse(confirmed(farm))
+            self.assertEqual(farm.location_suggestions['matches'][0]['latitude'], '9.881342')
+            self.assertEqual(request.call_args.kwargs['params']['q'], 'Upper Hill, Poblacion, Argao, Cebu, Philippines')
+            self.assertEqual(request.call_args.kwargs['headers']['Authorization'], 'Bearer test-token')
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.farms, {
+                    'branch_name': 'Valley Branch', 'contact_number': '09123456789',
+                    'status': 'active', **{**FARM_ADDRESS, 'sitio': ''},
+                }, HTTP_ACCEPT='application/json')
+            self.assertEqual(response.status_code, 200)
+            branch = farm.branches.get()
+            self.assertEqual(request.call_args.kwargs['params']['q'], 'Poblacion, Argao, Cebu, Philippines')
+            self.assertFalse(confirmed(branch))
+            page = self.client.get(self.action(branch, 'locate').url)
+            self.assertContains(page, 'These matches can be approximate')
+            self.assertContains(page, 'Argao, Cebu, Philippines')
+            self.assertNotContains(page, 'test-token')
+            self.assertEqual(request.call_count, 2)
+            self.assertRedirects(self.save_pin(branch, '9.896200', '123.578300'), self.map)
+            branch.refresh_from_db()
+            self.assertTrue(confirmed(branch))
+            self.assertEqual(branch.latitude, Decimal('9.896200'))
+            self.assertEqual([pin['name'] for pin in self.client.get(self.map).context['pins']], ['Valley Branch'])
+            self.assertEqual(request.call_count, 2)
+
+    def test_address_updates_remove_old_pins_and_reject_stale_editor(self):
+        farm = create_farm(self.owner)
+        branch = Branch.objects.create(farm=farm, name='Valley Branch', contact_number='09123456789', **FARM_ADDRESS)
+        self.save_pin(farm)
+        self.save_pin(branch)
+        original_keys = [address_key(farm), address_key(branch)]
+        with patch('core.farm_locations.geocode', return_value={'status': 'no_match', 'matches': []}) as lookup:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(self.farms, {'action': 'update_farm_address', **FARM_ADDRESS})
+                self.client.post(self.farms, {
+                    'branch_id': branch.pk, 'branch_name': branch.name,
+                    'contact_number': branch.contact_number, 'status': 'active',
+                    **{**FARM_ADDRESS, 'sitio': 'New Site'},
+                })
+            self.assertEqual(lookup.call_count, 2)
+        self.assertEqual(self.client.get(self.map).context['pins'], [])
+        for record, old_key in zip((farm, branch), original_keys):
+            record.refresh_from_db()
+            self.assertEqual(record.latitude, Decimal('9.881342'))
+            self.assertFalse(confirmed(record))
+            self.assertContains(self.client.get(self.save_pin(record, key=old_key).url),
+                                'The saved address changed')
+            record.refresh_from_db()
+            self.assertFalse(confirmed(record))
+            self.assertRedirects(self.save_pin(record), self.map)
+
+    def test_existing_record_lookup_failure_allows_manual_pin_and_keeps_address(self):
+        farm = create_farm(self.owner)
+        with patch('core.farm_locations.requests.get', side_effect=requests.Timeout) as request:
+            response = self.client.get(self.action(farm, 'locate').url)
+            self.assertContains(response, 'Address lookup is unavailable')
+            self.assertEqual(request.call_args.kwargs['params']['q'], 'Original address, Philippines')
+        for latitude, longitude in [('nan', '123.601403'), ('91', '0'), ('0', '-181'), ('9.8813429', '0')]:
+            self.assertContains(self.client.get(self.save_pin(farm, latitude, longitude).url), 'Enter valid latitude')
+        self.assertRedirects(self.save_pin(farm, '0', '0'), self.map)
+        farm.refresh_from_db()
+        self.assertTrue(confirmed(farm))
+        self.assertEqual(farm.address, 'Original address')
+
+    def test_other_owners_cannot_view_locate_or_confirm(self):
+        other = get_user_model().objects.create_user('another-owner')
+        farm = create_farm(other, 'Another farm')
+        branch = Branch.objects.create(farm=farm, name='Private branch', **FARM_ADDRESS)
+        self.assertNotContains(self.client.get(self.map, {'edit': f'branch-{branch.pk}'}), branch.name)
+        self.assertNotContains(self.client.get(self.map), farm.name)
+        for record in (farm, branch):
+            self.assertEqual(self.action(record, 'locate').status_code, 404)
+            self.assertEqual(self.save_pin(record).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(self.map).status_code, 302)
+
+    def test_late_suggestion_cannot_replace_result_for_a_changed_address(self):
+        farm = create_farm(self.owner)
+
+        def change_address(_address):
+            Farm.objects.filter(pk=farm.pk).update(**FARM_ADDRESS)
+            return {'status': 'suggested', 'matches': MATCHES}
+
+        with patch('core.farm_locations.geocode', side_effect=change_address):
+            refresh_suggestions(farm)
+        farm.refresh_from_db()
+        self.assertEqual(farm.location_suggestions, {})
+
+    def test_missing_provider_and_non_philippine_or_invalid_matches(self):
+        with self.settings(FARM_GEOCODER_URL=''):
+            self.assertEqual(geocode('Cebu, Philippines')['status'], 'unavailable')
+        with patch('core.farm_locations.requests.get') as request:
+            request.return_value = Mock(status_code=200, json=Mock(return_value=[
+                {'lat': 'NaN', 'lon': '123.6'}, {'lat': '10', 'lon': '190'},
+                {'lat': '10', 'lon': '123.6', 'address': {'country_code': 'us'}},
+            ]))
+            self.assertEqual(geocode('Cebu, Philippines')['status'], 'no_match')
+
+
+@unittest.skipUnless(importlib.util.find_spec('playwright'), 'Desktop Playwright is not installed')
+@override_settings(FARM_MAP_TILE_URL='https://tiles.example.invalid/{z}/{x}/{y}.png', FARM_GEOCODER_URL='')
+class FarmLocationBrowserTests(StaticLiveServerTestCase):
+    def test_desktop_and_mobile_map_controls_and_pin_workflow(self):
+        from playwright.sync_api import Error, expect, sync_playwright
+
+        owner = get_user_model().objects.create_user('browser-map-owner')
+        farm = create_farm(owner)
+        branch = Branch.objects.create(farm=farm, name='Unset Branch', **FARM_ADDRESS)
+        farm.latitude, farm.longitude = Decimal('9.881342'), Decimal('123.601403')
+        farm.confirmed_location_address = address_key(farm)
+        farm.save()
+        self.client.force_login(owner)
+        tile = Path(__file__).parents[1] / 'static/vendor/leaflet/images/layers.png'
+
+        def open_map(page):
+            page.context.add_cookies([{'name': 'sessionid', 'value': self.client.cookies['sessionid'].value,
+                                       'url': self.live_server_url}])
+            page.route('https://tiles.example.invalid/**', lambda route: route.fulfill(path=tile))
+            page.route('**/static/vendor/leaflet/leaflet.js', lambda route: route.fulfill(
+                content_type='text/javascript',
+                body=tile.parents[1].joinpath('leaflet.js').read_text(encoding='utf-8')
+                + '\nL.Map.addInitHook(function () { window.testFarmMap = this; });',
+            ))
+            page.goto(self.live_server_url + reverse('farm_locations'), wait_until='domcontentloaded')
+            expect(page.get_by_role('heading', name='Farm Locations')).to_be_visible()
+            expect(page.locator('#farmLocationMap')).to_be_visible()
+
+        def wait_for_zoom(page, zoom):
+            page.wait_for_function(
+                'zoom => window.testFarmMap?.getZoom() === zoom && !window.testFarmMap._animatingZoom',
+                arg=zoom, timeout=8000,
+            )
+
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(channel='chrome', headless=True)
+            except Error as error:
+                raise unittest.SkipTest(str(error))
+            try:
+                desktop = browser.new_page(viewport={'width': 1280, 'height': 900})
+                errors = []
+                desktop.on('pageerror', lambda error: errors.append(str(error)))
+                open_map(desktop)
+                wait_for_zoom(desktop, 16)
+                desktop.get_by_role('button', name='Zoom in').click()
+                wait_for_zoom(desktop, 17)
+                desktop.get_by_role('button', name='Zoom out').click()
+                wait_for_zoom(desktop, 16)
+                desktop.locator('#farmLocationMap').hover()
+                desktop.mouse.wheel(0, -240)
+                desktop.wait_for_function('window.testFarmMap.getZoom() > 16 && !window.testFarmMap._animatingZoom',
+                                          timeout=8000)
+                center = desktop.evaluate('window.testFarmMap.getCenter().lat')
+                bounds = desktop.locator('#farmLocationMap').bounding_box()
+                desktop.mouse.move(bounds['x'] + 110, bounds['y'] + 110)
+                desktop.mouse.down()
+                desktop.mouse.move(bounds['x'] + 160, bounds['y'] + 160, steps=6)
+                desktop.mouse.up()
+                desktop.wait_for_function('lat => window.testFarmMap.getCenter().lat !== lat', arg=center, timeout=8000)
+                desktop.get_by_role('button', name='Show Pin').click()
+                expect(desktop.locator('.leaflet-popup')).to_contain_text('Original address, Philippines')
+                desktop.locator('.leaflet-popup').get_by_role('link', name='View Details').click()
+                expect(desktop.locator('#farmDetails')).to_be_visible()
+                desktop.goto(self.live_server_url + reverse('farm_locations'), wait_until='domcontentloaded')
+                desktop.get_by_role('button', name='Locate on Map').click()
+                expect(desktop.get_by_text('Address lookup is unavailable.', exact=False)).to_be_visible()
+                desktop.locator('#farmLocationMap').click(position={'x': 170, 'y': 180})
+                expect(desktop.get_by_label('Latitude', exact=True)).not_to_have_value('')
+                previous = desktop.get_by_label('Latitude', exact=True).input_value()
+                draft = desktop.locator('.farm-map-pin-draft')
+                box = draft.bounding_box()
+                desktop.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+                desktop.mouse.down()
+                desktop.mouse.move(box['x'] + box['width'] / 2 + 25, box['y'] + box['height'] / 2 + 25, steps=5)
+                desktop.mouse.up()
+                expect(desktop.get_by_label('Latitude', exact=True)).not_to_have_value(previous)
+                desktop.get_by_role('button', name='Confirm Location').click()
+                expect(desktop.locator('.farm-map-pin:not(.farm-map-pin-draft)')).to_have_count(2)
+                self.assertEqual(errors, [])
+
+                mobile = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+                open_map(mobile)
+                map_area = mobile.locator('#farmLocationMap')
+                self.assertGreater(mobile.locator('.farm-location-list').bounding_box()['y'], map_area.bounding_box()['y'])
+                mobile.get_by_role('button', name='Show Pin').first.tap()
+                wait_for_zoom(mobile, 16)
+                map_area.locator('.leaflet-popup-close-button').tap()
+                mobile.get_by_role('button', name='Zoom in').tap()
+                wait_for_zoom(mobile, 17)
+                mobile.get_by_role('button', name='Zoom out').tap()
+                wait_for_zoom(mobile, 16)
+                bounds = map_area.bounding_box()
+                gesture = mobile.context.new_cdp_session(mobile)
+                gesture.send('Input.synthesizePinchGesture', {
+                    'x': int(bounds['x'] + bounds['width'] / 2),
+                    'y': int(bounds['y'] + bounds['height'] / 2),
+                    'scaleFactor': 2.5, 'gestureSourceType': 'touch', 'relativeSpeed': 250,
+                })
+                mobile.wait_for_function('window.testFarmMap.getZoom() > 16', timeout=8000)
+
+                offline = browser.new_page()
+                open_map(offline)
+                offline.route('https://tiles.example.invalid/**', lambda route: route.abort())
+                offline.reload(wait_until='domcontentloaded')
+                expect(offline.get_by_text('Some map tiles are unavailable.', exact=False)).to_be_visible()
+                expect(offline.get_by_text('Unset Branch', exact=True)).to_be_visible()
+                offline.get_by_role('link', name='Move Pin').last.click()
+                expect(offline.get_by_label('Latitude', exact=True)).not_to_have_value('')
+                expect(offline.get_by_role('button', name='Confirm Location')).to_be_enabled()
+            finally:
+                browser.close()
+        branch.refresh_from_db()
+        self.assertTrue(confirmed(branch))

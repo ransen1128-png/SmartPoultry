@@ -99,4 +99,7 @@
     });
     const initiallyOpen=document.getElementById('openBranchModal');
     if(initiallyOpen) bootstrap.Modal.getOrCreateInstance(document.getElementById(initiallyOpen.dataset.modalId)).show();
+    const locationKey = new URLSearchParams(window.location.search).get('location');
+    const details = locationKey && document.getElementById(`location-${locationKey}`)?.dataset.detailsModal;
+    if (!initiallyOpen && details) bootstrap.Modal.getOrCreateInstance(document.getElementById(details)).show();
 })();

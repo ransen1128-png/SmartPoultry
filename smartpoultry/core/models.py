@@ -69,6 +69,10 @@ class StructuredAddress(models.Model):
     province = models.CharField(max_length=120, blank=True)
     barangay = models.CharField(max_length=120, blank=True)
     sitio = models.CharField('Sitio / Barrio', max_length=120, blank=True)
+    latitude = models.DecimalField(max_digits=8, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    confirmed_location_address = models.CharField(max_length=64, blank=True)
+    location_suggestions = models.JSONField(default=dict, blank=True)
 
     class Meta:
         abstract = True

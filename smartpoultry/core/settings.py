@@ -164,6 +164,13 @@ USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = '/static/'
+FARM_MAP_TILE_URL = os.getenv('FARM_MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+FARM_MAP_TILE_ATTRIBUTION = os.getenv('FARM_MAP_TILE_ATTRIBUTION', '© OpenStreetMap contributors')
+FARM_MAP_TILE_ATTRIBUTION_URL = os.getenv('FARM_MAP_TILE_ATTRIBUTION_URL', 'https://www.openstreetmap.org/copyright')
+FARM_GEOCODER_URL = os.getenv('FARM_GEOCODER_URL', '').strip()
+FARM_GEOCODER_TOKEN = os.getenv('FARM_GEOCODER_TOKEN', '').strip()
+FARM_GEOCODER_USER_AGENT = os.getenv('FARM_GEOCODER_USER_AGENT', 'SmartPoultry/1.0')
+FARM_GEOCODER_ATTRIBUTION = os.getenv('FARM_GEOCODER_ATTRIBUTION', '')
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'smartpoultry' / 'static']
 STORAGES = {

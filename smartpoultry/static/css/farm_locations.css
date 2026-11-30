@@ -1,0 +1,58 @@
+.farm-location-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+    align-items: start;
+    gap: 1rem;
+}
+
+#farmLocationMap {
+    min-height: 19rem;
+    height: clamp(19rem, 58vh, 42rem);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: #e9edf1;
+    isolation: isolate;
+}
+
+.farm-location-list {
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+.farm-map-pin {
+    background: #c82433;
+    border: 2px solid #fff;
+    border-radius: 50% 50% 50% 0;
+    box-shadow: 0 2px 4px #0018;
+    box-sizing: border-box;
+    transform: rotate(-45deg);
+    width: 24px;
+    height: 24px;
+    position: absolute;
+    top: 3px;
+    left: 5px;
+}
+
+.farm-map-pin::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    width: 8px;
+    height: 8px;
+    background: #fff;
+    border-radius: 50%;
+}
+
+.farm-map-pin-draft {
+    background: #875118;
+}
+
+@media (max-width: 767.98px) {
+    .farm-location-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .farm-location-list {
+        max-height: none;
+    }
+}
