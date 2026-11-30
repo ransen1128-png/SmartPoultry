@@ -1,8 +1,9 @@
 {
   "independent_evaluation_executed": false,
   "source_images_unchanged": true,
-  "generated_utc": "2026-11-30T05:31:31.255760+00:00",
+  "generated_utc": "2026-11-30T07:03:03.469231+00:00",
   "seed": 2026,
+  "requested_runtime": "onnx",
   "known_distinct_photos": 151,
   "panel_target": {
     "absolute_error_tolerance_months": 1,
@@ -13,6 +14,12 @@
     "met": null
   },
   "limitation": "Hash screening cannot establish chicken identity. Provenance requires human confirmation against training history.",
+  "folder_screen": {
+    "folder": "spur_age\\dataset\\images",
+    "image_files": 15205,
+    "exact_known_corpus_matches": 15205,
+    "images_requiring_provenance_review": 0
+  },
   "status": "blocked_no_verified_unseen_manifest",
   "existing_source_files": 46,
   "existing_source_files_already_in_corpus": 46,

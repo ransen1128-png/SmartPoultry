@@ -19,21 +19,7 @@ from torchvision import models, transforms
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from audit_spur_dataset import write_csv
-
-
-def metrics(rows):
-    if not rows:
-        return {'n': 0, **{key: None for key in (
-            'mae_months', 'median_absolute_error_months', 'rmse_months', 'bias_months',
-            'within_1_month_fraction', 'within_3_months_fraction', 'p90_absolute_error_months')}}
-    errors = np.array([float(r['prediction_months']) - float(r['age_months']) for r in rows])
-    return {'n': len(rows), 'mae_months': float(np.abs(errors).mean()),
-            'median_absolute_error_months': float(np.median(np.abs(errors))),
-            'rmse_months': float(np.sqrt((errors ** 2).mean())),
-            'bias_months': float(errors.mean()),
-            'within_1_month_fraction': float((np.abs(errors) <= 1).mean()),
-            'within_3_months_fraction': float((np.abs(errors) <= 3).mean()),
-            'p90_absolute_error_months': float(np.quantile(np.abs(errors), .9))}
+from age_evaluation_metrics import metrics
 
 
 def main():

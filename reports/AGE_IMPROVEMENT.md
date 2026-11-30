@@ -75,3 +75,66 @@ Independent evaluation status: blocked before model scoring. The corpus contains
 151 distinct known-age photo hashes. All 46 local source photos screened in
 this run were already represented in the known corpus. The qualifying
 independent sample size is **0 birds and 0 images**. The approved tolerance is one month, inclusive. With an empty independent sample, the measured percentage, mean absolute error, and pass/fail result are unavailable. A verified age and capture register is required to evaluate the target.
+
+
+### Dataset folder review and deployed-runtime diagnostic
+
+`spur_age/dataset/images` contains 15,205 photos. Every file matched an exact
+SHA-256 in the known labeled corpus. The accompanying `metadata.csv` provides
+ages and identifiers for that corpus. It supplies zero independent test photos.
+
+The Render ONNX export associated with the registered fine-tuned checkpoint
+was run on the 10 historical source-family diagnostic photos. Three of 10
+estimates were within one month (30%) and mean absolute error was 2.02 months.
+The largest errors were overestimates on the youngest photos. These photos
+have unresolved bird identity and original-training overlap, so this result
+cannot be used as the independent panel score or to choose a replacement model.
+
+The independent evaluator now defaults to the Render ONNX age runtime and
+records the checkpoint, export, and preprocessing checksums. It measures the
+age output for eligible photographs with verified subjects. A fresh dataset
+should include identified birds across ages, with particular attention to
+younger birds. Keep birds used for training or tuning out of the final test.
+
+```powershell
+.\.venv\Scripts\python.exe tools\evaluate_unseen_chickens.py --screen-folder spur_age/dataset/images
+.\.venv\Scripts\python.exe tools\evaluate_unseen_chickens.py --manifest PATH_TO_MANIFEST.csv --provenance PATH_TO_HATCH_AND_CAPTURE_REGISTER
+```
+
+### External candidate-photo benchmark — 30 November 2026
+
+The age model exported for the Render ONNX runtime scored one photo each of 15
+birds from the two supplied candidate lists. Ages came from farm records or
+photographer and owner descriptions. Day and week labels were converted using
+365.2425 days per year divided by 12. The test ran the age model directly.
+
+**1 of 15 estimates (6.7%) was within one month.** The mean absolute error was
+**10.58 months**, and the average signed error was **+9.02 months**. The
+benchmark fell below the 90% target, with the largest mean error among the
+youngest birds.
+
+| Documented age at capture | Birds | Within one month | Mean absolute error |
+| --- | ---: | ---: | ---: |
+| 1 to under 7 months | 9 | 0 | 13.12 months |
+| 7 to under 13 months | 4 | 1 | 7.25 months |
+| 13 to under 19 months | 2 | 0 | 5.85 months |
+| 19 to 24 months | 0 | — | — |
+
+All 18 candidates were screened against 15,265 decodable entries in the
+audited image inventory. The screen found zero exact file or pixel matches
+and zero difference-hash matches at the six-bit review threshold. Three
+candidates were excluded before calculating accuracy. Max had only a hatch
+month, Orville's photo showed two birds and had inconsistent week labels, and
+Jerry's reported age lacked a capture-date link. Three scored inputs came from
+the supplied Word document because the original image URLs could not be
+retrieved. Source links, input hashes, model hashes and exclusions are in the
+[benchmark report](unseen_evaluation/external_candidate_benchmark.json) and
+[prediction table](unseen_evaluation/external_candidate_predictions.csv).
+
+The benchmark is preliminary. Image similarity screening cannot establish
+that the same birds were absent from all training and tuning. Some ages are
+owner-reported, and the sample has limited leg close-ups and no birds aged 19
+to 24 months. A confirmed independent test requires a bird-level provenance
+check. The observed overestimation on young birds gives a concrete improvement
+target. Collect documented young-bird and mature-bird leg photos for training or
+calibration, and reserve different birds for the next independent test.

@@ -17,7 +17,8 @@ from io import BytesIO
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'smartpoultry'))
-from audit_spur_dataset import inspect, EXTENSIONS
+from audit_spur_dataset import digest, inspect, EXTENSIONS
+from age_evaluation_metrics import metrics
 
 
 def validate(rows, known, base):
@@ -57,22 +58,78 @@ def validate(rows, known, base):
     return accepted, issues
 
 
+def screen_folder(folder, known):
+    known_hashes = {row['sha256'] for row in known}
+    photos = [path for path in folder.rglob('*') if path.is_file() and path.suffix.lower() in EXTENSIONS]
+    known_count = sum(digest(photo) in known_hashes for photo in photos)
+    return {
+        'folder': str(folder), 'image_files': len(photos),
+        'exact_known_corpus_matches': known_count,
+        'images_requiring_provenance_review': len(photos) - known_count,
+    }
+
+
+def prepare_model(runtime):
+    from core.age_model_registry import candidate_entry
+
+    candidate = candidate_entry()
+    variant = 'finetuned' if candidate else 'original'
+    if runtime == 'onnx':
+        from core import free_inference
+
+        if not free_inference.age_ready(variant):
+            raise RuntimeError(f'The application ONNX export for {variant} is unavailable or failed verification.')
+        artifact = free_inference.verified_file('age.onnx')
+        preprocessing = free_inference.verified_file('age.json')
+        checkpoint_hash = free_inference.metadata('age')['sha256']
+        if candidate and checkpoint_hash != candidate['sha256']:
+            raise RuntimeError('The ONNX export does not match the registered age checkpoint.')
+        predict = free_inference.predict_age
+    else:
+        from core.rooster_age_classifier import MODEL_PATH, predict_rooster_age
+
+        artifact = candidate['resolved_path'] if candidate else MODEL_PATH
+        checkpoint_hash = digest(artifact)
+        if candidate and checkpoint_hash != candidate['sha256']:
+            raise RuntimeError('Checkpoint differs from its registered checksum.')
+        preprocessing = None
+        predict = predict_rooster_age
+    files = {artifact: digest(artifact)}
+    if preprocessing:
+        files[preprocessing] = digest(preprocessing)
+    identity = {
+        'runtime': runtime, 'model_variant': variant, 'checkpoint_sha256': checkpoint_hash,
+        'inference_files': {path.name: sha for path, sha in files.items()},
+        'scope': 'Age model on eligible photos with known subjects. The web upload and subject detection are outside this score.',
+    }
+    return predict, variant, files, identity
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path)
+    parser.add_argument('--screen-folder', type=Path,
+                        help='Audit exact known-corpus file matches in an additional photo directory.')
+    parser.add_argument('--runtime', choices=('onnx', 'pytorch'), default='onnx',
+                        help='Inference backend (default: the ONNX runtime used on Render).')
     parser.add_argument('--provenance',type=Path,help='Existing capture/identity register supporting the manifest. Its digest is saved; verification still requires human review.')
     parser.add_argument('--output', type=Path, default=ROOT/'reports/unseen_evaluation')
     args = parser.parse_args()
+    if args.screen_folder is not None and not args.screen_folder.is_dir():
+        parser.error('--screen-folder must be an existing directory.')
     args.output.mkdir(parents=True, exist_ok=True)
     with (ROOT/'reports/dataset_audit/image_inventory.csv').open(encoding='utf-8', newline='') as f:
         known = [r for r in csv.DictReader(f) if r.get('age_months') and not r['error']]
     report = {'independent_evaluation_executed': False, 'source_images_unchanged': True,
               'generated_utc':datetime.now(timezone.utc).isoformat(), 'seed':2026,
+              'requested_runtime': args.runtime,
               'known_distinct_photos': len({r['pixel_sha256'] for r in known}),
               'panel_target': {'absolute_error_tolerance_months': 1, 'required_percent': 90,
                                'evaluated_images': 0, 'evaluated_chickens': 0,
                                'measured_percent': None, 'met': None},
               'limitation': 'Hash screening cannot establish chicken identity. Provenance requires human confirmation against training history.'}
+    if args.screen_folder is not None:
+        report['folder_screen'] = screen_folder(args.screen_folder, known)
     if args.manifest is None:
         sources = [inspect(p) for p in (ROOT/'spurs images').rglob('*') if p.suffix.lower() in EXTENSIONS]
         known_pixels = {r['pixel_sha256'] for r in known}
@@ -90,18 +147,12 @@ def main():
             issues.append({'reasons':['Provide --provenance pointing to the existing age/identity/capture register supporting the manifest.']})
         report.update(status='blocked_manifest_review', rows=len(rows), issues=issues)
         if rows and not issues:
-            from core.rooster_age_classifier import predict_rooster_age
-            from core.age_model_registry import candidate_entry
-            from evaluate_existing_age_model import metrics
-            selected_entry=candidate_entry()
-            selected_path=selected_entry['resolved_path'] if selected_entry else ROOT/'spur_age/models/spur_age_model.pth'
-            checkpoint_hash=hashlib.sha256(selected_path.read_bytes()).hexdigest()
-            if selected_entry and checkpoint_hash!=selected_entry['sha256']:raise RuntimeError('Checkpoint differs from its registered checksum')
+            predict, variant, model_files, model_identity = prepare_model(args.runtime)
             predictions = []
             for row in accepted:
                 content=Path(row['path']).read_bytes()
                 if hashlib.sha256(content).hexdigest()!=row['sha256']:raise RuntimeError('Image changed after validation')
-                result = predict_rooster_age(BytesIO(content), model_variant='finetuned' if selected_entry else 'original')
+                result = predict(BytesIO(content), model_variant=variant)
                 if result is None: raise RuntimeError('Inference failed; no evaluation success recorded')
                 predictions.append({'chicken_id':row['chicken_id'], 'sha256':row['sha256'],
                     'age_months':row['age_months'], 'prediction_months':result['age_months']})
@@ -110,11 +161,13 @@ def main():
                 chicken_balanced_mae_months=sum(sum(abs(r['prediction_months']-r['age_months']) for r in predictions if r['chicken_id']==chicken)/n
                     for chicken,n in Counter(r['chicken_id'] for r in predictions).items())/len({r['chicken_id'] for r in predictions}),
                 per_age={str(age): metrics([r for r in predictions if r['age_months']==age]) for age in sorted(set(range(1,25))|{r['age_months'] for r in predictions})},
-                predictions=predictions, checkpoint_sha256=checkpoint_hash,
+                predictions=predictions, checkpoint_sha256=model_identity['checkpoint_sha256'],
+                evaluated_model=model_identity,
                 manifest_sha256=manifest_hash,
                 provenance_sha256=hashlib.sha256(args.provenance.read_bytes()).hexdigest(),
                 age_groups={f'{low}-{low+5}':metrics([r for r in predictions if low<=r['age_months']<low+6]) for low in (1,7,13,19)})
-            if hashlib.sha256(selected_path.read_bytes()).hexdigest()!=checkpoint_hash:raise RuntimeError('Checkpoint changed during evaluation')
+            if any(digest(path) != expected for path, expected in model_files.items()):
+                raise RuntimeError('An inference file changed during evaluation.')
             if hashlib.sha256(args.manifest.read_bytes()).hexdigest()!=manifest_hash:raise RuntimeError('Manifest changed during evaluation')
             within_one_month = report['metrics']['within_1_month_fraction']
             report['panel_target'].update(
