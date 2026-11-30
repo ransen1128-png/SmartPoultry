@@ -86,11 +86,36 @@ def geocode(address):
         except (KeyError, InvalidOperation):
             continue
         if pin.is_valid():
+            details = result.get('address')
             matches.append({
                 **{key: str(value) for key, value in pin.cleaned_data.items()},
                 'label': str(result.get('display_name') or address)[:512],
+                'places': [str(value)[:120] for value in details.values()][:20] if isinstance(details, dict) else [],
             })
     return {'status': 'suggested' if matches else 'no_match', 'matches': matches}
+
+
+# Words that differ between how owners type a place and how map services name it.
+PLACE_NOISE = {'city', 'of', 'municipality', 'municipal', 'barangay', 'brgy', 'province'}
+
+
+def place_words(value):
+    words = ''.join(ch if ch.isalnum() else ' ' for ch in value.casefold()).split()
+    return {word for word in words if word not in PLACE_NOISE} or set(words)
+
+
+def exact_match(record, result):
+    """One match whose returned address names the saved barangay, city or municipality, and province."""
+    if result.get('status') != 'suggested' or len(result.get('matches', [])) != 1:
+        return None
+    match = result['matches'][0]
+    places = [place_words(place) for place in match.get('places', [])]
+    required = [record.barangay, record.city, record.province]
+    if not places or not all(part.strip() for part in required):
+        return None
+    if all(any(place_words(part) <= place for place in places) for part in required):
+        return match
+    return None
 
 
 def stored_suggestions(record):
@@ -109,7 +134,15 @@ def refresh_suggestions(record):
     with transaction.atomic():
         saved = type(record).objects.select_for_update().filter(pk=record.pk).first()
         if saved and address_key(saved) == key and not confirmed(saved):
-            if stored_suggestions(saved).get('status') != 'suggested':
+            match = exact_match(saved, result)
+            if match:
+                # A single match naming the same barangay, city and province is saved directly.
+                saved.latitude = Decimal(match['latitude'])
+                saved.longitude = Decimal(match['longitude'])
+                saved.confirmed_location_address = key
+                saved.location_suggestions = {'address_key': key, 'status': 'auto_confirmed', 'label': match['label']}
+                saved.save(update_fields=['latitude', 'longitude', 'confirmed_location_address', 'location_suggestions'])
+            elif stored_suggestions(saved).get('status') != 'suggested':
                 saved.location_suggestions = {'address_key': key, **result}
                 saved.save(update_fields=['location_suggestions'])
 
@@ -173,6 +206,10 @@ def update_location(request, kind, pk):
     action = request.POST.get('action')
     if action == 'locate':
         refresh_suggestions(record)
+        record.refresh_from_db()
+        if confirmed(record):
+            messages.success(request, f'Location found and saved for {record.name}. Use Move Pin if it needs adjusting.')
+            return redirect('farm_locations')
         return redirect(edit_url)
     if action != 'confirm':
         raise Http404

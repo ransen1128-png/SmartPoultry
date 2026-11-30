@@ -138,6 +138,53 @@ class FarmLocationTests(TestCase):
         farm.refresh_from_db()
         self.assertEqual(farm.location_suggestions, {})
 
+    def test_single_exact_match_is_saved_without_confirmation(self):
+        exact = [{'lat': '9.8813417', 'lon': '123.6014031', 'display_name': 'Poblacion, Argao, Cebu, Philippines',
+                  'address': {'village': 'Poblacion', 'town': 'Argao', 'state': 'Cebu', 'country': 'Philippines',
+                              'country_code': 'ph'}}]
+        with patch('core.farm_locations.requests.get') as request:
+            request.return_value = Mock(status_code=200, json=Mock(return_value=exact))
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(self.farms, {
+                    'farm_name': 'Hill Farm', 'established_date': date(2000, 1, 1),
+                    'contact_email': 'owner@example.invalid', 'contact_phone': '09123456789', **FARM_ADDRESS,
+                })
+        farm = Farm.objects.get(owner=self.owner)
+        self.assertTrue(confirmed(farm))
+        self.assertEqual((farm.latitude, farm.longitude), (Decimal('9.881342'), Decimal('123.601403')))
+        self.assertEqual([pin['name'] for pin in self.client.get(self.map).context['pins']], ['Hill Farm'])
+
+        # An existing record found through Locate on Map is saved the same way.
+        branch = Branch.objects.create(farm=farm, name='Valley Branch', contact_number='09123456789',
+                                       **{**FARM_ADDRESS, 'sitio': ''})
+        with patch('core.farm_locations.requests.get') as request:
+            request.return_value = Mock(status_code=200, json=Mock(return_value=exact))
+            response = self.action(branch, 'locate')
+        self.assertRedirects(response, self.map, fetch_redirect_response=False)
+        branch.refresh_from_db()
+        self.assertTrue(confirmed(branch))
+        self.assertContains(self.client.get(self.map), 'Location found and saved for Valley Branch')
+
+    def test_approximate_or_ambiguous_matches_still_need_the_owner(self):
+        farm = create_farm(self.owner)
+        Farm.objects.filter(pk=farm.pk).update(**FARM_ADDRESS)
+        farm.refresh_from_db()
+        town_only = {'lat': '9.8962', 'lon': '123.5783', 'display_name': 'Argao, Cebu, Philippines',
+                     'address': {'town': 'Argao', 'state': 'Cebu', 'country_code': 'ph'}}
+        other_barangay = {**town_only, 'address': {'village': 'Talaga', 'town': 'Argao', 'state': 'Cebu', 'country_code': 'ph'}}
+        exact = {**town_only, 'address': {'village': 'Poblacion', 'town': 'Argao', 'state': 'Cebu', 'country_code': 'ph'}}
+        for results in ([town_only], [other_barangay], [exact, town_only], MATCHES[:1]):
+            with self.subTest(results=results):
+                Farm.objects.filter(pk=farm.pk).update(location_suggestions={}, latitude=None, longitude=None,
+                                                       confirmed_location_address='')
+                with patch('core.farm_locations.requests.get') as request:
+                    request.return_value = Mock(status_code=200, json=Mock(return_value=results))
+                    page = self.client.get(self.action(farm, 'locate').url)
+                farm.refresh_from_db()
+                self.assertFalse(confirmed(farm))
+                self.assertIsNone(farm.latitude)
+                self.assertContains(page, 'These matches can be approximate')
+
     def test_missing_provider_and_non_philippine_or_invalid_matches(self):
         with self.settings(FARM_GEOCODER_URL=''):
             self.assertEqual(geocode('Cebu, Philippines')['status'], 'unavailable')
