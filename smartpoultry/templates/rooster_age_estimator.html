@@ -4,11 +4,11 @@
 
 {% block content %}
 <div class="page-heading">
-    <div class="workspace-title"><span class="workspace-icon" aria-hidden="true"><i class="bi bi-magic"></i></span><div><h1>Rooster Age Estimator</h1><p>Estimate a rooster's age using spur analysis.</p></div></div>
+    <div class="workspace-title"><span class="workspace-icon" aria-hidden="true"><i class="bi bi-magic"></i></span><div><h1>Chicken Age Estimator</h1><p>Estimate a chicken's age using spur analysis.</p></div></div>
     <a class="btn btn-outline-primary btn-sm" href="{% url 'spur_cache_connection' %}"><i class="bi bi-layers me-1" aria-hidden="true"></i>Spur Cache</a>
 </div>
 <div class="estimator-hint"><i class="bi bi-info-circle-fill" aria-hidden="true"></i>Upload a clear photo of the rooster's leg or spur (close-up) to estimate its age.</div>
-<form class="panel-card rooster-estimator estimator-workspace" method="post" enctype="multipart/form-data">
+<form class="panel-card rooster-estimator estimator-workspace" method="post" enctype="multipart/form-data" data-estimator-form>
     {% csrf_token %}
     <div class="estimator-layout">
         <label class="estimator-dropzone" id="estimatorDropzone" for="photos">
@@ -84,7 +84,7 @@
                 <span>{{ result.photo_name }}</span>
             </div>
             {% if result.photo_url %}
-                <form method="post" action="{% url 'rooster_age_estimator' %}">
+                <form method="post" action="{% url 'rooster_age_estimator' %}" data-estimator-form>
                     {% csrf_token %}
                     <input type="hidden" name="reanalyze_estimate_id" value="{{ result.id }}">
                     {% if spur_api_available %}
@@ -237,11 +237,14 @@
         </nav>
     {% endif %}
 </section>
+<div id="estimatorProgress" class="alert alert-info position-fixed bottom-0 end-0 m-3 shadow" style="z-index:1060" role="status" hidden>
+    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Analyzing the photo. Please wait.
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/record_help.js' %}?v=1"></script>
-<script src="{% static 'js/estimator_upload.js' %}?v=2"></script>
+<script src="{% static 'js/estimator_upload.js' %}?v=3"></script>
 {{ results|json_script:"poultry-analysis-results" }}
 <script>
     document.addEventListener('DOMContentLoaded', function () {

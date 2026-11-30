@@ -49,13 +49,19 @@ classDiagram
     class UserProfile {
         +string username
         +string email
-        +string first_name
-        +string last_name
-        +string phone
+        +string password_hash
         +string role
+        +boolean email_verification_pending
+        +datetime email_verified_at
         +boolean is_active_user
         +datetime created_at
         +datetime updated_at
+    }
+
+    class AccountDetails {
+        +string first_name
+        +string last_name
+        +string phone
     }
 
     class UserRole {
@@ -68,12 +74,23 @@ classDiagram
 
     class Farm {
         +string name
-        +string location
+        +string city
+        +string province
+        +string barangay
+        +string sitio
         +date established_date
         +string contact_email
         +string contact_phone
         +datetime created_at
         +datetime updated_at
+    }
+
+    class Branch {
+        +string name
+        +string city
+        +string province
+        +string barangay
+        +string sitio
     }
 
     class Flock {
@@ -152,6 +169,7 @@ classDiagram
     }
 
     class HealthRecord {
+        +decimal medicine_cost
         +string health_status
         +string disease_name
         +text treatment
@@ -209,7 +227,11 @@ classDiagram
     }
 
     UserProfile "1" --> "0..1" Farm : owns
-    UserProfile "0..*" --> "0..1" Farm : assigned_to
+    UserProfile "1" --> "1" AccountDetails : has
+    AccountDetails "0..*" --> "0..1" Farm : assigned_to
+    Farm "1" --> "0..*" Branch : contains
+    Branch "0..1" --> "0..*" Flock : houses
+    HealthRecord "0..1" --> "0..1" Expense : medicine_expense
     UserProfile "1" --> "0..*" Notification : receives
     UserProfile "1" --> "0..1" NotificationPreference : configures
 

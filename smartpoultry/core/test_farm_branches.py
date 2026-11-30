@@ -1,10 +1,11 @@
-from datetime import date
+from datetime import date, timedelta
 import importlib.util
 import unittest
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from core.models import Branch, Farm
 from flocks.models import Flock
@@ -44,6 +45,25 @@ class FarmBranchesTests(TestCase):
         self.assertContains(response,'id="farmBranchesTitle">Farm Information</h5>')
         self.assertNotContains(response,'<table')
         self.assertFalse(Branch.objects.exists())
+
+    def test_farm_form_rejects_future_date_and_saves_address_components(self):
+        self.farm.delete()
+        self.assertContains(self.client.get(self.url), f'max="{timezone.localdate():%Y-%m-%d}"')
+        fields = {'farm_name': 'Structured Farm', 'contact_phone': '09123456789',
+                  'contact_email': 'test@example.com', 'city': 'Cebu City',
+                  'province': 'Cebu', 'barangay': 'Lahug', 'sitio': 'Upper Hill'}
+        future = self.client.post(self.url, {**fields, 'established_date': timezone.localdate() + timedelta(days=1)})
+        self.assertContains(future, 'cannot be in the future')
+        self.assertFalse(Farm.objects.filter(owner=self.user).exists())
+        self.assertRedirects(self.client.post(self.url, {**fields, 'established_date': '1998-01-01'}), self.url)
+        farm = Farm.objects.get(owner=self.user)
+        self.assertEqual((farm.city, farm.province, farm.barangay, farm.sitio),
+                         ('Cebu City', 'Cebu', 'Lahug', 'Upper Hill'))
+
+    def test_branch_structured_address_appears_in_search(self):
+        response = self.post(address='', city='Cebu City', province='Cebu', barangay='Lahug', sitio='Upper Hill')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(self.client.get(self.url, {'q': 'Upper Hill'}), 'Upper Hill, Lahug, Cebu City, Cebu')
 
     def test_first_and_subsequent_branches_preserve_original_farm_and_order(self):
         for name in ('Zulu Branch','Alpha Branch'):
@@ -185,7 +205,9 @@ class FarmBranchesBrowserTests(StaticLiveServerTestCase):
                     page.get_by_role('button', name='Add Branch', exact=True).first.click()
                     page.wait_for_function("!bootstrap.Modal.getInstance(document.querySelector('#addBranchModal'))._isTransitioning")
                     modal.get_by_label('Branch Name', exact=True).fill('Existing Branch')
-                    modal.get_by_label('Address', exact=True).fill('Attempted address')
+                    modal.get_by_label('City', exact=True).fill('Attempted city')
+                    modal.get_by_label('Province', exact=True).fill('Test province')
+                    modal.get_by_label('Barangay', exact=True).fill('Test barangay')
                     modal.get_by_label('Contact Number', exact=True).fill('09123456789')
                     modal.get_by_role('button', name='Add Branch', exact=True).click()
                     expect(modal.locator('[data-branch-error]')).to_have_count(1)
@@ -207,7 +229,7 @@ class FarmBranchesBrowserTests(StaticLiveServerTestCase):
                     page.locator('#appConfirmDialogConfirm').click()
                     expect(modal).not_to_be_visible()
                     expect(modal.locator('[name=branch_name]')).to_have_value('')
-                    expect(modal.locator('[name=address]')).to_have_value('')
+                    expect(modal.get_by_label('City', exact=True)).to_have_value('')
                     expect(modal.locator('[name=contact_number]')).to_have_value('')
                     expect(modal.locator('[name=status]')).to_have_value('active')
                     expect(modal.locator('[data-branch-error], .sp-field-error, .is-invalid')).to_have_count(0)
@@ -251,7 +273,9 @@ class FarmBranchesBrowserTests(StaticLiveServerTestCase):
                 expect(modal).not_to_be_visible()
                 page.get_by_role('button',name='Add Branch',exact=True).first.click()
                 modal.get_by_label('Branch Name',exact=True).fill('North Branch')
-                modal.get_by_label('Address',exact=True).fill('North address')
+                modal.get_by_label('City',exact=True).fill('North city')
+                modal.get_by_label('Province',exact=True).fill('North province')
+                modal.get_by_label('Barangay',exact=True).fill('North barangay')
                 modal.get_by_label('Contact Number',exact=True).fill('09123456789')
                 modal.get_by_role('button',name='Add Branch',exact=True).click()
                 expect(page.locator('#appDialogTitle')).to_have_text('Branch added successfully!')

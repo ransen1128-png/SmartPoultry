@@ -30,4 +30,23 @@
     }
     calibration.addEventListener('change', updateCalibration);
     updateCalibration();
+
+    const progress = document.getElementById('estimatorProgress');
+    let currentForm = null;
+    for (const form of document.querySelectorAll('[data-estimator-form]')) {
+        form.addEventListener('submit', event => {
+            if (currentForm) {
+                event.preventDefault();
+                return;
+            }
+            currentForm = form;
+            form.setAttribute('aria-busy', 'true');
+            progress.hidden = false;
+        });
+    }
+    window.addEventListener('pageshow', () => {
+        currentForm?.removeAttribute('aria-busy');
+        currentForm = null;
+        progress.hidden = true;
+    });
 })();

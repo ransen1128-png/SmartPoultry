@@ -64,7 +64,21 @@ class SpurCacheConnection(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
-class Farm(models.Model):
+class StructuredAddress(models.Model):
+    city = models.CharField(max_length=120, blank=True)
+    province = models.CharField(max_length=120, blank=True)
+    barangay = models.CharField(max_length=120, blank=True)
+    sitio = models.CharField('Sitio / Barrio', max_length=120, blank=True)
+
+    class Meta:
+        abstract = True
+
+    @property
+    def display_address(self):
+        return ', '.join(value for value in (self.sitio, self.barangay, self.city, self.province) if value) or self.address or getattr(self, 'location', '')
+
+
+class Farm(StructuredAddress):
     """Main farm information model."""
     owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='owned_farm')
     name = models.CharField(max_length=255)
@@ -233,7 +247,7 @@ class TransactionRecord(models.Model):
         ordering = ['-created_at']
 
 
-class Branch(models.Model):
+class Branch(StructuredAddress):
     """Represents a branch/location under a Farm."""
     STATUS_CHOICES = [
         ('active', 'Active'),

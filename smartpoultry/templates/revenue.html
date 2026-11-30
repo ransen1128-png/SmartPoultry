@@ -209,6 +209,24 @@
             if(item && item.date>earliest)earliest=item.date;
         });
         revenueForm.elements.date.min=earliest;
+        hidePickedProductions();
+    }
+    function hidePickedProductions() {
+        const selects=Array.from(orderItems.querySelectorAll('[name="production"]'));
+        selects.forEach(select=>{
+            const pickedElsewhere=new Set(selects.filter(other=>other!==select && other.value).map(other=>other.value));
+            Array.from(select.options).forEach(option=>{
+                const taken=option.value!=='' && pickedElsewhere.has(option.value);
+                option.hidden=taken;option.disabled=taken;
+            });
+        });
+    }
+    function resetRevenueForm() {
+        revenueForm.reset();
+        orderItems.replaceChildren(orderItemTemplate.cloneNode(true));
+        refreshOrderItemLabels();
+        updateProductionChoices();
+        document.getElementById('revenueError').textContent='';
     }
     async function loadProductionStock() {
         try {
@@ -220,6 +238,7 @@
     }
     revenueForm.elements.branch.addEventListener('change', updateProductionChoices);
     document.getElementById('addRevenueModal').addEventListener('show.bs.modal', loadProductionStock);
+    document.getElementById('addRevenueModal').addEventListener('hidden.bs.modal', resetRevenueForm);
 
     async function fetchAllRevenue() {
         const records = [];
@@ -312,9 +331,7 @@
         .then(data => {
             bootstrap.Modal.getInstance(document.getElementById('addRevenueModal')).hide();
             loadRevenue();
-            form.reset();
-            orderItems.replaceChildren(orderItemTemplate.cloneNode(true));
-            refreshOrderItemLabels();
+            resetRevenueForm();
             loadProductionStock();
         })
         .catch(error => { document.getElementById('revenueError').textContent = error.message; })

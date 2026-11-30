@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import BreedInformation, MortalityRecord, ProductionRecord
+from .models import BreedInformation, HealthRecord, MortalityRecord, ProductionRecord
 
 
 @admin.register(ProductionRecord)
@@ -21,3 +21,10 @@ class BreedInformationAdmin(admin.ModelAdmin):
     list_display = ('name', 'type', 'egg_production_per_year', 'growth_period_days')
     list_filter = ('type',)
     search_fields = ('name', 'type')
+
+
+@admin.register(HealthRecord)
+class HealthRecordAdmin(admin.ModelAdmin):
+    list_display = ('flock', 'health_status', 'disease_name', 'medicine_cost', 'date')
+    list_filter = ('health_status', 'date')
+    search_fields = ('flock__flock_id', 'disease_name', 'medication')

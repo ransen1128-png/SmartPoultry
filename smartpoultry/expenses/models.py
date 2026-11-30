@@ -33,6 +33,7 @@ class Expense(models.Model):
     inventory_purchase = models.OneToOneField('inventory.Inventory', on_delete=models.CASCADE, null=True, blank=True, related_name='purchase_expense')
     inventory_distribution = models.OneToOneField('inventory.InventoryDistribution', on_delete=models.CASCADE, null=True, blank=True, related_name='expense')
     flock_purchase = models.OneToOneField('flocks.Flock',on_delete=models.PROTECT,null=True,blank=True,related_name='purchase_expense')
+    health_record = models.OneToOneField('production.HealthRecord', on_delete=models.CASCADE, null=True, blank=True, related_name='medicine_expense')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

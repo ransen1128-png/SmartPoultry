@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -31,7 +32,8 @@ class NotificationPreviewTests(TestCase):
         self.assertEqual(self.client.get(reverse('notification_preview')).json(),{'unread_count':0,'results':[]})
         self.assertEqual(self.client.post(reverse('notification_preview')).status_code,405)
 
-    def test_notification_page_includes_older_entries_and_keeps_owner_scope(self):
+    @patch('core.views.ensure_month_end_forecast_notification', return_value=None)
+    def test_notification_page_includes_older_entries_and_keeps_owner_scope(self, _month_end_notification):
         Notification.objects.bulk_create([
             Notification(user=self.user, title=f'Farm update {index}') for index in range(51)
         ] + [Notification(user=self.other, title='Another account alert')])
@@ -55,7 +57,8 @@ class NotificationPreviewTests(TestCase):
 @unittest.skipUnless(importlib.util.find_spec('playwright'),'Desktop Playwright is not installed')
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
 class NotificationBellBrowserTests(StaticLiveServerTestCase):
-    def test_hover_click_latest_five_and_full_page_on_desktop_and_mobile(self):
+    @patch('core.views.ensure_month_end_forecast_notification', return_value=None)
+    def test_hover_click_latest_five_and_full_page_on_desktop_and_mobile(self, _month_end_notification):
         from playwright.sync_api import sync_playwright, Error, expect
         user=get_user_model().objects.create_user('bell-browser',password='Secret!123')
         for index in range(7):

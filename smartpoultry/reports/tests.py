@@ -59,6 +59,18 @@ class ReportWorkflowTests(TestCase):
                 self.assertEqual(self.client.get(f'/api/reports/{report.pk}/download/').status_code, 404)
                 self.client.force_authenticate(self.owner)
 
+    def test_pdf_download_uses_the_saved_report_and_requires_its_owner(self):
+        report = Report.objects.create(user=self.owner, report_type='daily', title='Daily report',
+                                       start_date=self.end, end_date=self.end)
+        url = f'/api/reports/{report.pk}/download-pdf/'
+        downloaded = self.client.get(url)
+        self.assertEqual(downloaded.status_code, 200)
+        self.assertEqual(downloaded['Content-Type'], 'application/pdf')
+        self.assertTrue(downloaded.content.startswith(b'%PDF-'))
+        self.assertIn('.pdf', downloaded['Content-Disposition'])
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
     def test_monthly_generation_and_excel_use_the_explicit_range(self):
         Expense.objects.create(user=self.owner, expense_type='feed', description='October feed',
                                amount=310, date=date(2026, 10, 31))

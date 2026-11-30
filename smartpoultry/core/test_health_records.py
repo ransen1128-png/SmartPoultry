@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -8,29 +10,35 @@ from flocks.models import Flock
 from production.models import HealthRecord
 
 
-class RetiredHealthRecordsTests(TestCase):
-    def test_health_records_are_unavailable_and_existing_data_is_preserved(self):
-        owner = get_user_model().objects.create_user('farm-owner')
-        flock = Flock.objects.create(user=owner, flock_id='01', breed='layers', quantity=10)
-        date = timezone.localdate()
-        record = HealthRecord.objects.create(flock=flock, date=date)
-        expense = Expense.objects.create(
-            user=owner, expense_type='medicine', description='Medicine purchase', amount=25, date=date,
-        )
-        self.client.force_login(owner)
+class HealthRecordsTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user('health-owner')
+        self.flock = Flock.objects.create(user=self.owner, flock_id='01', breed='layers', quantity=10)
+        self.payload = {'flock': self.flock.pk, 'date': timezone.localdate().isoformat(),
+                        'health_status': 'sick', 'disease_name': 'Recorded condition',
+                        'medication': 'Medicine purchase', 'medicine_cost': '25.50'}
+        self.client.force_login(self.owner)
 
-        self.assertNotContains(self.client.get(reverse('settings')), 'Health Records')
-        self.assertContains(self.client.get(reverse('expenses')), 'Medicine')
-        for path in (
-            '/health-records/',
-            '/health-records/add/',
-            f'/health-records/{record.pk}/edit/',
-            f'/health-records/{record.pk}/delete/',
-            '/api/production/health/',
-            f'/api/production/health/{record.pk}/',
-        ):
-            with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 404)
-                self.assertEqual(self.client.post(path).status_code, 404)
-        self.assertTrue(HealthRecord.objects.filter(pk=record.pk).exists())
-        self.assertTrue(Expense.objects.filter(pk=expense.pk).exists())
+    def test_medicine_expense_is_created_updated_and_removed_with_record(self):
+        self.assertContains(self.client.get(reverse('health_records')), 'Health Records')
+        response = self.client.post(reverse('health_record_create'), self.payload)
+        self.assertRedirects(response, reverse('health_records'))
+        record = HealthRecord.objects.get(flock=self.flock)
+        expense = Expense.objects.get(health_record=record)
+        self.assertEqual((expense.user_id, expense.expense_type, expense.amount),
+                         (self.owner.pk, 'medicine', Decimal('25.50')))
+        response = self.client.post(reverse('health_record_update', args=[record.pk]),
+                                    {**self.payload, 'medicine_cost': '30.00'})
+        self.assertRedirects(response, reverse('health_records'))
+        expense.refresh_from_db()
+        self.assertEqual(expense.amount, Decimal('30.00'))
+        self.assertEqual(Expense.objects.filter(health_record=record).count(), 1)
+        self.client.post(reverse('health_record_delete', args=[record.pk]))
+        self.assertFalse(Expense.objects.filter(pk=expense.pk).exists())
+
+    def test_another_account_cannot_view_or_edit_the_record(self):
+        record = HealthRecord.objects.create(flock=self.flock, date=timezone.localdate())
+        other = get_user_model().objects.create_user('another-health-owner')
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(reverse('health_record_update', args=[record.pk])).status_code, 404)
+        self.assertEqual(self.client.get(f'/api/production/health/{record.pk}/').status_code, 404)

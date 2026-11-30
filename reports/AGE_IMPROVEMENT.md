@@ -60,3 +60,14 @@ Re-running creates new experiment directories; it does not promote a model or
 change the active/default checkpoint. Thirty-one targeted estimator and vision
 tests pass, including checking that a renamed copy of the known photo receives
 the same image-based candidate result and preserves the original checkpoint.
+
+## Panel evaluation target
+
+For age in months, a percentage needs a stated error tolerance. The independent
+evaluation already reports the fraction within one month, the fraction within
+three months, and mean absolute error. Confirm the panel's tolerance before
+comparing either fraction with its 90% target. Use photographs of verified-age
+chickens excluded from all training and tuning. Provide their age and identity
+manifest and provenance register to `tools/evaluate_unseen_chickens.py` using
+`--manifest` and `--provenance`. The available local photo set did not qualify
+for an independent evaluation.

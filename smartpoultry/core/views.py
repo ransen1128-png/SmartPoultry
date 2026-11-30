@@ -12,9 +12,10 @@ from django.contrib.auth import get_user_model
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
+from django.db import transaction
 from django.db.models import Count, Min, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
@@ -24,6 +25,7 @@ from django.utils.text import capfirst
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
+from accounts.models import AccountDetails
 from notifications.utils import create_activity_notification
 from .forms import MortalityRecordForm, ProductionRecordForm
 from .account_rules import may_manage_account
@@ -136,7 +138,8 @@ def index(request):
                 return redirect('dashboard')
             login_error = 'Incorrect email or password. Please try again.'
     return render(request, 'index.html', {'login_error': login_error, 'email_error': email_error,
-        'password_error': password_error, 'login_email': identifier})
+        'password_error': password_error, 'login_email': identifier,
+        'offer_resend_verification': settings.REQUIRE_EMAIL_VERIFICATION})
 
 
 @sensitive_post_parameters('password', 'password2', 'answer_one', 'answer_two')
@@ -150,7 +153,7 @@ def register(request):
     recovery_form = RecoverySetupForm(request.POST if request.method == 'POST' else None)
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
-        email = request.POST.get('email', '').strip()
+        email = request.POST.get('email', '').strip().lower()
         password = request.POST.get('password', '')
         password2 = request.POST.get('password2', '')
         if not username or not email or not password or not password2:
@@ -159,22 +162,35 @@ def register(request):
             error = 'Passwords do not match.'
         elif User.objects.filter(username=username).exists():
             error = 'Username already taken.'
-        elif User.objects.filter(email=email).exists():
+        elif User.objects.filter(email__iexact=email).exists():
             error = 'Email already registered.'
         elif not recovery_form.is_valid():
             error = 'Complete both recovery questions and answers below.'
         else:
             try:
+                validate_email(email)
                 validate_password(password, User(username=username, email=email))
             except ValidationError as exc:
                 error = ' '.join(exc.messages)
             else:
-                from django.db import transaction
-                with transaction.atomic():
-                    user = User.objects.create_user(username=username, email=email, password=password)
-                    recovery_form.save(user)
-                messages.success(request, 'Your account has been created.', extra_tags='account-created')
-                return redirect('login')
+                from smtplib import SMTPException
+                from .email_backend import EmailDeliveryError
+                from .email_verification import send_verification
+                needs_verification = settings.REQUIRE_EMAIL_VERIFICATION
+                try:
+                    with transaction.atomic():
+                        user = User.objects.create_user(username=username, email=email, password=password,
+                                                        is_active=not needs_verification,
+                                                        email_verification_pending=needs_verification)
+                        recovery_form.save(user)
+                        if needs_verification and not send_verification(request, user):
+                            raise EmailDeliveryError('Verification email was not sent.')
+                except (EmailDeliveryError, ImproperlyConfigured, SMTPException, OSError):
+                    error = 'The verification email could not be sent. Please try again.'
+                else:
+                    notice = 'Check your email for the verification link before logging in.' if needs_verification else 'Your account has been created.'
+                    messages.success(request, notice, extra_tags='account-created')
+                    return redirect('login')
     return render(request, 'register.html', {'error': error, 'recovery_form': recovery_form})
 
 
@@ -465,17 +481,21 @@ def profile_view(request):
                 'first_name': request.POST.get('first_name', '').strip(),
                 'last_name': request.POST.get('last_name', '').strip(),
             }
-            # Check only what changed, so an older account can still correct its other details.
-            changed = {name for name, value in values.items() if value != getattr(user, name)}
-            for name, value in values.items():
-                setattr(user, name, value)
-            try:
-                user.clean_fields(exclude={field.name for field in User._meta.fields} - changed)
-            except ValidationError as error:
-                messages.error(request, ' '.join(f"{User._meta.get_field(name).verbose_name.capitalize()}: {' '.join(errors)}" for name, errors in error.message_dict.items()))
-                # Do not leave the rejected values on the signed-in user for this page.
-                user.refresh_from_db()
+            # Check only changed fields, so older account details can still be corrected.
+            changed = {name: value for name, value in values.items() if value != getattr(user, name)}
+            errors = []
+            for name, value in changed.items():
+                model = User if name in ('username', 'email') else AccountDetails
+                field = model._meta.get_field(name)
+                try:
+                    field.clean(value, user)
+                except ValidationError as error:
+                    errors.append(f"{field.verbose_name.capitalize()}: {' '.join(error.messages)}")
+            if errors:
+                messages.error(request, ' '.join(errors))
             else:
+                for name, value in changed.items():
+                    setattr(user, name, value)
                 user.save()
                 messages.success(request, 'Profile updated successfully.')
                 return redirect('profile')
@@ -577,11 +597,25 @@ def farm_branches(request):
             farm_name = request.POST.get('farm_name', '').strip()
             farm_location = request.POST.get('farm_location', '').strip()
             established_date = request.POST.get('established_date', '').strip()
+            try:
+                farm_date = date.fromisoformat(established_date)
+            except ValueError:
+                farm_date = None
             contact_email = request.POST.get('contact_email', '').strip()
             contact_phone = request.POST.get('contact_phone', '').strip()
+            from .branch_management import ADDRESS_FIELDS
+            address_parts = {field: request.POST.get(field, '').strip() for field in ADDRESS_FIELDS}
 
             if not farm_name or not established_date or not contact_email or not contact_phone:
                 messages.error(request, 'All farm profile fields are required.')
+            elif farm_date is None:
+                messages.error(request, 'Enter a valid farm establishment date.')
+            elif farm_date > timezone.localdate():
+                messages.error(request, 'The farm establishment date cannot be in the future.')
+            elif any(len(part) > 120 for part in address_parts.values()):
+                messages.error(request, 'Each address field must be at most 120 characters.')
+            elif any(address_parts.values()) and not all(address_parts[field] for field in ADDRESS_FIELDS[:3]):
+                messages.error(request, 'Enter city, province, and barangay for the farm address.')
             elif not valid_contact_phone(contact_phone):
                 messages.warning(request, PHONE_ERROR)
             else:
@@ -590,10 +624,11 @@ def farm_branches(request):
                         owner=request.user,
                         name=farm_name,
                         location=farm_location,
-                        established_date=established_date,
+                        established_date=farm_date,
                         contact_email=contact_email,
                         contact_phone=contact_phone,
                         address=request.POST.get('farm_address', '').strip(),
+                        **address_parts,
                     )
                     messages.success(request, 'Farm profile created successfully. You can now add branches.')
                     return redirect('farm_branches')
@@ -613,14 +648,14 @@ def filtered_users(request):
     """Users matching the Admin Dashboard search and status filter."""
     query = request.GET.get('q', '').strip()
     status = request.GET.get('status', '').strip()
-    users = User.objects.select_related('farm').order_by('id')
+    users = User.objects.select_related('profile_details__farm').order_by('id')
     if query:
         users = users.filter(
             Q(username__icontains=query) |
             Q(email__icontains=query) |
-            Q(first_name__icontains=query) |
-            Q(last_name__icontains=query) |
-            Q(farm__name__icontains=query)
+            Q(profile_details__first_name__icontains=query) |
+            Q(profile_details__last_name__icontains=query) |
+            Q(profile_details__farm__name__icontains=query) | Q(owned_farm__name__icontains=query)
         )
     if status == 'active':
         users = users.filter(is_active=True, is_active_user=True)
@@ -687,21 +722,25 @@ def admin_export_users(request):
 
 
 @admin_required
+@transaction.atomic
 def admin_toggle_user(request, user_id):
     if request.method != 'POST':
         return redirect('admin_dashboard')
 
-    target_user = get_object_or_404(User, pk=user_id)
+    target_user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
     if target_user.pk == request.user.pk:
         messages.error(request, 'You cannot deactivate your own account.')
     elif not may_manage_account(request.user, target_user):
         messages.error(request, 'Only a superuser can activate or deactivate an administrator.')
     else:
         activate = request.POST.get('action') == 'activate'
-        target_user.is_active = activate
+        target_user.is_active = activate and not target_user.email_verification_pending
         target_user.is_active_user = activate
-        target_user.save()
-        messages.success(request, f"{target_user.username} has been {'activated' if activate else 'deactivated'}.")
+        target_user.save(update_fields=['is_active', 'is_active_user', 'updated_at'])
+        if activate and target_user.email_verification_pending:
+            messages.info(request, 'This account is awaiting email verification.')
+        else:
+            messages.success(request, f"{target_user.username} has been {'activated' if activate else 'deactivated'}.")
     return redirect('admin_dashboard')
 
 
@@ -943,6 +982,10 @@ def analytics_view(request):
     ]
 
     predicted_revenue = trend_forecast(revenue_forecast_source, 6)
+    historical_predictions = []
+    for month in history_months:
+        earlier = [float(revenue_by_month[prior]) for prior in history_months if prior < month and prior in revenue_by_month]
+        historical_predictions.append(trend_forecast(earlier, 1)[0] if len(earlier) >= 2 and month in revenue_by_month else None)
     predicted_expenses = trend_forecast(expense_forecast_source, 6)
     predicted_profit = [
         round(predicted_revenue[index] - predicted_expenses[index], 2)
@@ -1016,7 +1059,7 @@ def analytics_view(request):
         'actualVsPredicted': {
             'labels': [capfirst(month.strftime('%b %Y')) for month in all_months],
             'actualRevenue': actual_revenue + [None for _ in future_months],
-            'predictedRevenue': [None for _ in history_months] + predicted_revenue,
+            'predictedRevenue': historical_predictions + predicted_revenue,
         },
         'profit': {
             'labels': [capfirst(month.strftime('%b %Y')) for month in future_months],
@@ -1510,8 +1553,8 @@ def production_records_view(request):
     batches = ProductionRecord.objects.select_related('flock','branch').filter(user=request.user).exclude(flock__status='inactive').exclude(branch__status='inactive').exclude(flock__branch__status='inactive').annotate(
         _sold_quantity=Coalesce(Sum('revenue_sales__quantity'),Value(0),output_field=DecimalField(max_digits=12,decimal_places=2)),
     ).annotate(_available=F('quantity')-F('_sold_quantity'))
-    records=batches.filter(_available__gt=0)
-    production_history=batches.filter(_available__lte=0)
+    records = Paginator(batches.filter(_available__gt=0).order_by('branch__name', '-date', '-pk'), 50).get_page(request.GET.get('page'))
+    production_history = batches.filter(_available__lte=0)
     return render(request, 'production_records.html', {'records': records, 'production_history':production_history})
 
 

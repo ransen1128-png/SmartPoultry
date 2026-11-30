@@ -25,7 +25,7 @@ class AnalyticsProjectionTests(TestCase):
         with mock.patch('core.views.timezone.localdate', return_value=date(2026, 11, 25)):
             response = self.client.get(reverse('analytics'))
         data = response.context['chart_data']
-        return response, [value for value in data['actualVsPredicted']['predictedRevenue'] if value is not None], data['profit']['values']
+        return response, data['actualVsPredicted']['predictedRevenue'][-6:], data['profit']['values']
 
     def test_unfinished_month_does_not_change_the_projection(self):
         for month, revenue in ((6, 6840), (7, 7200), (8, 7488), (9, 7920), (10, 8280)):
@@ -36,6 +36,13 @@ class AnalyticsProjectionTests(TestCase):
         self.assertEqual((before, profit_before), (after, profit_after))
         # Average of the last three completed months (7896) plus the recent slope (360).
         self.assertEqual(after[0], 8256.0)
+
+    def test_actual_and_prediction_share_a_month_and_use_only_earlier_actuals(self):
+        for month, revenue in ((6, 100), (7, 100), (8, 900)):
+            self.month(month, revenue, 50)
+        response, _, _ = self.chart()
+        chart = response.context['chart_data']['actualVsPredicted']
+        self.assertIn((900.0, 100.0), zip(chart['actualRevenue'], chart['predictedRevenue']))
 
     def test_current_month_is_used_when_it_is_the_only_one(self):
         self.month(11, 1000, 400)

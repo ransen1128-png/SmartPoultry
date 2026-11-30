@@ -20,24 +20,29 @@
                     <form method="post">
                         {% csrf_token %}
                         <div class="mb-3">
-                            <label class="form-label">Farm Name</label>
-                            <input name="farm_name" class="form-control" placeholder="Enter farm name" required>
+                            <label class="form-label" for="farmName">Farm Name</label>
+                            <input id="farmName" name="farm_name" value="{{ request.POST.farm_name }}" class="form-control" placeholder="Enter farm name" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label" for="farmAddress">Address (Optional)</label>
-                            <textarea name="farm_address" id="farmAddress" class="form-control" rows="2" placeholder="Enter complete address"></textarea>
+                            <p class="form-label">Address (Optional)</p>
+                            <div class="row g-2">
+                                <div class="col-sm-6"><label for="farmCity">City</label><input id="farmCity" name="city" class="form-control" maxlength="120" value="{{ request.POST.city }}"></div>
+                                <div class="col-sm-6"><label for="farmProvince">Province</label><input id="farmProvince" name="province" class="form-control" maxlength="120" value="{{ request.POST.province }}"></div>
+                                <div class="col-sm-6"><label for="farmBarangay">Barangay</label><input id="farmBarangay" name="barangay" class="form-control" maxlength="120" value="{{ request.POST.barangay }}"></div>
+                                <div class="col-sm-6"><label for="farmSitio">Sitio / Barrio</label><input id="farmSitio" name="sitio" class="form-control" maxlength="120" value="{{ request.POST.sitio }}"></div>
+                            </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Established Date</label>
-                            <input name="established_date" type="date" class="form-control" required>
+                            <label class="form-label" for="farmEstablishedDate">Established Date</label>
+                            <input id="farmEstablishedDate" name="established_date" type="date" class="form-control" max="{{ farm_date_limit|date:'Y-m-d' }}" value="{{ request.POST.established_date }}" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Contact Email</label>
-                            <input name="contact_email" type="email" class="form-control" placeholder="Enter contact email" required>
+                            <label class="form-label" for="farmContactEmail">Contact Email</label>
+                            <input id="farmContactEmail" name="contact_email" value="{{ request.POST.contact_email }}" type="email" class="form-control" placeholder="Enter contact email" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Contact Phone</label>
-                            <input name="contact_phone" type="tel" inputmode="numeric" minlength="11" maxlength="20" pattern="[0-9]{11,20}" title="Enter at least 11 digits (numbers only)." class="form-control" placeholder="Enter contact phone" required>
+                            <label class="form-label" for="farmContactPhone">Contact Phone</label>
+                            <input id="farmContactPhone" name="contact_phone" value="{{ request.POST.contact_phone }}" type="tel" inputmode="numeric" minlength="11" maxlength="20" pattern="[0-9]{11,20}" title="Enter at least 11 digits (numbers only)." class="form-control" placeholder="Enter contact phone" required>
                         </div>
                         <button class="btn btn-primary w-100">Create Farm Profile</button>
                     </form>

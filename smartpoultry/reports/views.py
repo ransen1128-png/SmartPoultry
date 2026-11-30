@@ -85,3 +85,12 @@ class ReportViewSet(viewsets.ModelViewSet):
         filename = f"{report.report_type}_report_{report.start_date}_to_{report.end_date}.xlsx"
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
+
+    @action(detail=True, methods=['get'], url_path='download-pdf')
+    def download_pdf(self, request, pk=None):
+        from .pdf_export import build_report_pdf
+
+        report = self.get_object()
+        response = HttpResponse(build_report_pdf(report), content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{report.report_type}_report_{report.start_date}_to_{report.end_date}.pdf"'
+        return response

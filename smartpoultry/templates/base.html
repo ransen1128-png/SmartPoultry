@@ -120,6 +120,8 @@
                         <i class="bi bi-journal-medical"></i><span class="sidebar-label">Production Records</span></a>
                     <a class="sidebar-link {% if request.path == '/mortality-records/' %}active{% endif %}" href="{% url 'mortality_records' %}" data-label="Mortality Records">
                         <i class="bi bi-activity"></i><span class="sidebar-label">Mortality Records</span></a>
+                    <a class="sidebar-link {% if '/health-records/' in request.path %}active{% endif %}" href="{% url 'health_records' %}" data-label="Health Records">
+                        <i class="bi bi-bandaid"></i><span class="sidebar-label">Health Records</span></a>
 
                     <div class="sidebar-section">Inventory</div>
                     <a class="sidebar-link {% if request.path == '/inventory/' %}active{% endif %}" href="{% url 'inventory' %}" data-label="Feed & Inventory">
@@ -134,8 +136,8 @@
                     <div class="sidebar-section">Analytics</div>
                     <a class="sidebar-link {% if request.path == '/analytics/' %}active{% endif %}" href="{% url 'analytics' %}" data-label="ML Predictions">
                         <i class="bi bi-cpu"></i><span class="sidebar-label">ML Predictions</span></a>
-                    <a class="sidebar-link {% if request.path == '/rooster-age-estimator/' %}active{% endif %}" href="{% url 'rooster_age_estimator' %}" data-label="Rooster Age">
-                        <i class="bi bi-camera"></i><span class="sidebar-label">Rooster Age</span></a>
+                    <a class="sidebar-link {% if request.path == '/rooster-age-estimator/' %}active{% endif %}" href="{% url 'rooster_age_estimator' %}" data-label="Chicken Age Estimator">
+                        <i class="bi bi-camera"></i><span class="sidebar-label">Chicken Age Estimator</span></a>
                     <a class="sidebar-link {% if request.path == '/forecasting/' %}active{% endif %}" href="{% url 'forecasting' %}" data-label="Forecasting">
                         <i class="bi bi-graph-up-arrow"></i><span class="sidebar-label">Forecasting</span></a>
                     <a class="sidebar-link {% if request.path == '/scenario-analysis/' %}active{% endif %}" href="{% url 'scenario_analysis' %}" data-label="Scenario Analysis">

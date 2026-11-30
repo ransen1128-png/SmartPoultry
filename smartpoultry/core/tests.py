@@ -24,6 +24,7 @@ from revenue.models import Revenue
 
 
 class RegistrationTests(TestCase):
+    @override_settings(REQUIRE_EMAIL_VERIFICATION=False)
     def test_new_account_requires_login_before_dashboard(self):
         response = self.client.post(reverse('register'), {
             'username': 'new-farm-owner',
@@ -46,6 +47,38 @@ class RegistrationTests(TestCase):
         })
         self.assertRedirects(login_response, reverse('dashboard'), fetch_redirect_response=False)
         self.assertEqual(int(self.client.session['_auth_user_id']), account.pk)
+
+
+    @override_settings(REQUIRE_EMAIL_VERIFICATION=True,
+                       EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+                       DEFAULT_FROM_EMAIL='smartpoultry@example.com')
+    def test_verification_link_activates_the_account_once(self):
+        from django.core import mail
+        from urllib.parse import urlsplit
+
+        email, password = 'verify-owner@example.com', 'RegistrationTest123!'
+        response = self.client.post(reverse('register'), {
+            'username': 'verify-farm-owner', 'email': email, 'password': password, 'password2': password,
+            'question_one': 'school_trip', 'answer_one': 'Private mountain trip',
+            'question_two': 'stuffed_toy', 'answer_two': 'Purple toy dragon',
+        })
+        self.assertRedirects(response, reverse('login'))
+        account = get_user_model().objects.get(email=email)
+        self.assertFalse(account.is_active)
+        self.client.post(reverse('login'), {'email': email, 'password': password})
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertEqual(len(mail.outbox), 1)
+        link = urlsplit(mail.outbox[0].body.split()[-1]).path
+        self.assertEqual(self.client.get(link).status_code, 200)
+        account.refresh_from_db()
+        self.assertFalse(account.is_active)
+        self.assertRedirects(self.client.post(link), reverse('login'))
+        account.refresh_from_db()
+        self.assertTrue(account.is_active)
+        self.assertIsNotNone(account.email_verified_at)
+        self.assertEqual(self.client.post(link).status_code, 400)
+        self.assertRedirects(self.client.post(reverse('login'), {'email': email, 'password': password}),
+                             reverse('dashboard'))
 
 
 class BranchTrackingTests(TestCase):
@@ -246,6 +279,23 @@ class DashboardInventoryFeedCostTests(TestCase):
 
 
 class MortalityProductionDisplayTests(TestCase):
+    def test_production_pagination_has_no_repeated_records(self):
+        owner = get_user_model().objects.create_user('paged-production-owner')
+        flock = Flock.objects.create(user=owner, flock_id='01', breed='layers', quantity=100)
+        ProductionRecord.objects.bulk_create([
+            ProductionRecord(user=owner, flock=flock, product_type='eggs', quantity=10, unit='eggs',
+                             date=date(2026, 10, 1) - timedelta(days=index))
+            for index in range(51)
+        ])
+        self.client.force_login(owner)
+        url = reverse('production_records')
+        first = self.client.get(url)
+        second = self.client.get(url, {'page': 2})
+        self.assertContains(first, 'Next page')
+        self.assertContains(second, 'Previous page')
+        self.assertEqual((len(first.context['records']), len(second.context['records'])), (50, 1))
+        self.assertNotIn(second.context['records'][0], first.context['records'])
+
     def test_mortality_records_after_the_first_page_are_accessible(self):
         owner = get_user_model().objects.create_user('paged-mortality-owner')
         flock = Flock.objects.create(user=owner, flock_id='01', breed='layers', quantity=100)

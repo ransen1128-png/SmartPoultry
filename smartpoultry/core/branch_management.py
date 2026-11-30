@@ -6,15 +6,21 @@ from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
+from django.utils import timezone
 
 from .contact_validation import PHONE_ERROR, valid_contact_phone
 from .models import Branch, Farm
 from .input_rules import is_record_id
 
+ADDRESS_FIELDS = ('city', 'province', 'barangay', 'sitio')
 
 class BranchForm(forms.Form):
     branch_name = forms.CharField(label='Branch Name', max_length=255)
-    address = forms.CharField(widget=forms.Textarea(attrs={'rows': 2}))
+    address = forms.CharField(required=False, widget=forms.HiddenInput)
+    city = forms.CharField(max_length=120, required=False)
+    province = forms.CharField(max_length=120, required=False)
+    barangay = forms.CharField(max_length=120, required=False)
+    sitio = forms.CharField(label='Sitio / Barrio', max_length=120, required=False)
     contact_number = forms.CharField(label='Contact Number', max_length=20,
         widget=forms.TextInput(attrs={'type': 'tel', 'inputmode': 'numeric',
             'minlength': 11, 'pattern': '[0-9]{11,20}', 'title': PHONE_ERROR}))
@@ -55,6 +61,21 @@ class BranchForm(forms.Form):
             raise forms.ValidationError(PHONE_ERROR)
         return value
 
+    def clean(self):
+        data = super().clean()
+        if self.branch:
+            for field in ('address', *ADDRESS_FIELDS):
+                if field not in self.data:
+                    data[field] = getattr(self.branch, field)
+        if not any(data.get(field) for field in ADDRESS_FIELDS):
+            if not (data.get('address') or self.branch):
+                self.add_error('city', 'Enter the branch address.')
+        elif not all(data.get(field) for field in ADDRESS_FIELDS[:3]):
+            for field in ADDRESS_FIELDS[:3]:
+                if field in data and not data[field]:
+                    self.add_error(field, 'This address field is required.')
+        return data
+
 
 def branch_context(request, farm, *, bound_form=None, edited_branch=None, query=None):
     query = (request.GET.get('q', '') if query is None else query).strip()[:200]
@@ -62,11 +83,14 @@ def branch_context(request, farm, *, bound_form=None, edited_branch=None, query=
     has_branches = all_branches.exists()
     if not has_branches:
         query = ''
-    branches = list(all_branches.filter(Q(name__icontains=query) | Q(address__icontains=query)).order_by('created_at', 'pk'))
+    match = Q(name__icontains=query) | Q(address__icontains=query)
+    for field in ADDRESS_FIELDS:
+        match |= Q(**{f'{field}__icontains': query})
+    branches = list(all_branches.filter(match).order_by('created_at', 'pk'))
     for branch in branches:
         branch.edit_form = bound_form if edited_branch and branch.pk == edited_branch.pk else BranchForm(farm=farm, branch=branch)
-    return {'farm': farm, 'branches': branches, 'has_branches': has_branches,
-        'show_farm': bool(farm and (not query or query.casefold() in farm.name.casefold() or query.casefold() in farm.address.casefold())),
+    return {'farm': farm, 'branches': branches, 'has_branches': has_branches, 'farm_date_limit': timezone.localdate(),
+        'show_farm': bool(farm and (not query or query.casefold() in farm.name.casefold() or query.casefold() in farm.display_address.casefold())),
         'query': query, 'branch_form': bound_form if bound_form and not edited_branch else BranchForm(farm=farm),
         'open_branch_modal': f'editBranch{edited_branch.pk}' if bound_form and edited_branch else 'addBranchModal' if bound_form else ''}
 

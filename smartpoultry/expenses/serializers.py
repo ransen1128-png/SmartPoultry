@@ -23,7 +23,7 @@ class ExpenseSerializer(RecordDateMixin, serializers.ModelSerializer):
     item_content_unit = serializers.CharField(source='inventory_distribution.content_unit_snapshot',read_only=True,default=None)
 
     def validate(self, attrs):
-        if self.instance and (self.instance.inventory_purchase_id or self.instance.inventory_distribution_id or self.instance.flock_purchase_id):
+        if self.instance and (self.instance.inventory_purchase_id or self.instance.inventory_distribution_id or self.instance.flock_purchase_id or self.instance.health_record_id):
             raise serializers.ValidationError('This expense is managed through its inventory distribution or flock purchase.')
         from django.core.exceptions import ValidationError as ModelError
         values={field:attrs.get(field,getattr(self.instance,field,None)) for field in ('expense_type','branch','description','amount','return_quantity','return_unit','return_item_name')}
@@ -46,6 +46,6 @@ class ExpenseSerializer(RecordDateMixin, serializers.ModelSerializer):
     class Meta:
         model = Expense
         fields = ['id', 'branch', 'branch_name', 'expense_type', 'description', 'amount', 'date',
-                  'category', 'notes', 'created_at', 'updated_at','inventory_purchase','inventory_distribution','distribution_date','distribution_reversed_at','flock_purchase',
+                  'category', 'notes', 'created_at', 'updated_at','inventory_purchase','inventory_distribution','distribution_date','distribution_reversed_at','flock_purchase','health_record',
                   'item_quantity','item_unit','item_unit_cost','item_package_size','item_content_unit','return_quantity','return_unit','return_item_name']
-        read_only_fields = ['id', 'created_at', 'updated_at','inventory_purchase','inventory_distribution','distribution_date','flock_purchase']
+        read_only_fields = ['id', 'created_at', 'updated_at','inventory_purchase','inventory_distribution','distribution_date','flock_purchase','health_record']

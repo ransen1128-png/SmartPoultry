@@ -28,7 +28,12 @@
             excel.href = `/api/reports/${encodeURIComponent(report.id)}/download/`;
             excel.innerHTML = '<i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Download Excel';
             excel.setAttribute('aria-label', `Download ${report.title} as Excel`);
-            row.insertCell().append(excel);
+            const pdf = document.createElement('a');
+            pdf.className = 'btn btn-outline-primary btn-sm ms-1';
+            pdf.href = `/api/reports/${encodeURIComponent(report.id)}/download-pdf/`;
+            pdf.textContent = 'Download PDF';
+            pdf.setAttribute('aria-label', `Download ${report.title} as PDF`);
+            row.insertCell().append(excel, pdf);
         }
         if (!reports.length) {
             const cell = body.insertRow().insertCell();

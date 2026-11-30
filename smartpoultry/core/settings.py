@@ -145,6 +145,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Use HTTPS email delivery: Render's free plan blocks standard SMTP ports.
 EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'core.email_backend.ResendEmailBackend')
 RESEND_API_KEY = os.getenv('RESEND_API_KEY', '').strip()
+REQUIRE_EMAIL_VERIFICATION = os.getenv('REQUIRE_EMAIL_VERIFICATION', 'true' if RESEND_API_KEY else 'false').lower() in ('1', 'true', 'yes', 'on')
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', '').strip()
 EMAIL_TIMEOUT = 10
 PASSWORD_RESET_TIMEOUT = 30 * 60

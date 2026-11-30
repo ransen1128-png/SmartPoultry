@@ -86,6 +86,13 @@
         </table>
     </div>
 </div>
+{% if records.has_other_pages %}
+<nav class="d-flex justify-content-center align-items-center gap-2 mt-3" aria-label="Production record pages">
+    {% if records.has_previous %}<a class="btn btn-sm btn-outline-primary" rel="prev" href="?page={{ records.previous_page_number }}">Previous page</a>{% endif %}
+    <span>Page {{ records.number }} of {{ records.paginator.num_pages }}</span>
+    {% if records.has_next %}<a class="btn btn-sm btn-outline-primary" rel="next" href="?page={{ records.next_page_number }}">Next page</a>{% endif %}
+</nav>
+{% endif %}
 <div class="modal fade" id="productionHistoryPanel" tabindex="-1" aria-labelledby="productionHistoryTitle" aria-hidden="true">
 <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
 <div class="modal-header"><h2 class="modal-title h5" id="productionHistoryTitle">Production History ({{ production_history|length }})</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close production history"></button></div>

@@ -1,0 +1,20 @@
+{% extends 'password_reset_base.html' %}
+{% block title %}Verify Your Email{% endblock %}
+{% block heading %}Verify Your Email{% endblock %}
+{% block reset_content %}
+    {% if resend_form %}
+        <form method="post">
+            {% csrf_token %}
+            {{ resend_form.as_p }}
+            <button class="btn btn-primary w-100" type="submit">Send Verification Link</button>
+        </form>
+        <a href="{% url 'login' %}" class="btn btn-outline-secondary w-100 mt-3">Back to Login</a>
+    {% elif valid %}
+        <p>Confirm this address to activate your SmartPoultry account.</p>
+        <form method="post">{% csrf_token %}<button class="btn btn-primary w-100" type="submit">Verify Email</button></form>
+    {% else %}
+        <p>This verification link has expired, has already been used, or is invalid.</p>
+        <a href="{% url 'resend_registration' %}" class="btn btn-primary w-100 mb-2">Request a New Link</a>
+        <a href="{% url 'login' %}" class="btn btn-outline-secondary w-100">Back to Login</a>
+    {% endif %}
+{% endblock %}

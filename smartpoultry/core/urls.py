@@ -14,6 +14,8 @@ from .password_reset import RequestPasswordResetView, ConfirmPasswordResetView, 
 from . import admin_notifications
 from notifications.views import notification_preview
 from . import recovery_questions
+from . import health_records
+from .email_verification import resend_registration, verify_registration
 
 urlpatterns = [
     path('revenue/<int:sale_id>/receipt/',business_views.sales_receipt,name='sales_receipt'),
@@ -30,6 +32,8 @@ urlpatterns = [
     path('reset-password/<uidb64>/<token>/', ConfirmPasswordResetView.as_view(), name='password_reset_confirm'),
     path('reset-password/complete/', PasswordResetCompleteView.as_view(template_name='password_reset_complete.html'), name='password_reset_complete'),
     path('register/', views.register, name='register'),
+    path('register/resend-verification/', resend_registration, name='resend_registration'),
+    path('register/verify/<str:token>/', verify_registration, name='verify_registration'),
     path('logout/', views.logout_view, name='logout'),
     path('signed-out/', views.logout_complete, name='logout_complete'),
     path('session-status/', views.session_status, name='session_status'),
@@ -76,6 +80,10 @@ urlpatterns = [
     path('mortality-records/add/', views.mortality_record_create, name='mortality_record_create'),
     path('mortality-records/<int:record_id>/edit/', views.mortality_record_update, name='mortality_record_update'),
     path('mortality-records/<int:record_id>/delete/', views.mortality_record_delete, name='mortality_record_delete'),
+    path('health-records/', health_records.health_records, name='health_records'),
+    path('health-records/add/', health_records.health_record_create, name='health_record_create'),
+    path('health-records/<int:record_id>/edit/', health_records.health_record_update, name='health_record_update'),
+    path('health-records/<int:record_id>/delete/', health_records.health_record_delete, name='health_record_delete'),
     path('forecasting/', views.forecasting_view, name='forecasting'),
     path('scenario-analysis/', views.scenario_analysis_view, name='scenario_analysis'),
     path('notifications/', views.notifications_page, name='notifications_page'),

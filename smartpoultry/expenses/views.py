@@ -21,8 +21,8 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         instance = Expense.objects.select_for_update().filter(pk=instance.pk, user=self.request.user).first()
         if instance is None:
             return
-        if instance.inventory_purchase_id or instance.inventory_distribution_id or instance.flock_purchase_id:
-            raise ValidationError('This expense is managed through its inventory distribution or flock purchase and cannot be deleted separately.')
+        if instance.inventory_purchase_id or instance.inventory_distribution_id or instance.flock_purchase_id or instance.health_record_id:
+            raise ValidationError('This expense is managed through its source record and cannot be deleted separately.')
         instance.delete()
 
     def perform_create(self, serializer):

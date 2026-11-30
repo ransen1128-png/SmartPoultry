@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import UserProfile, UserRole
 from core.contact_validation import PHONE_ERROR, valid_contact_phone
+from core.models import Farm
 
 
 class UserRoleSerializer(serializers.ModelSerializer):
@@ -10,6 +11,11 @@ class UserRoleSerializer(serializers.ModelSerializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    farm = serializers.PrimaryKeyRelatedField(queryset=Farm.objects.all(), required=False, allow_null=True)
+
     def validate_phone(self, value):
         if value and not valid_contact_phone(value):
             raise serializers.ValidationError(PHONE_ERROR)

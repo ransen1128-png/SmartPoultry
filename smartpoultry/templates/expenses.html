@@ -251,9 +251,9 @@
                     deleteButton.addEventListener('click', () => {
                         confirmDeleteExpense(expense.id, expense.description);
                     });
-                    if (isUnassignedInventory(expense) || expense.inventory_purchase || expense.inventory_distribution || expense.flock_purchase) {
+                    if (isUnassignedInventory(expense) || expense.inventory_purchase || expense.inventory_distribution || expense.flock_purchase || expense.health_record) {
                         const source=document.createElement('span');source.className='expense-source-badge';
-                        source.textContent=expense.flock_purchase ? 'Flock Purchase' : (expense.distribution_reversed_at ? 'Reversed Distribution' : (expense.inventory_distribution ? 'Inventory Distribution' : 'Remaining Inventory Purchase'));
+                        source.textContent=expense.health_record ? 'Health Record' : expense.flock_purchase ? 'Flock Purchase' : (expense.distribution_reversed_at ? 'Reversed Distribution' : (expense.inventory_distribution ? 'Inventory Distribution' : 'Remaining Inventory Purchase'));
                         actionsCell.append(source);
                     } else {
                         const editButton = document.createElement('button');

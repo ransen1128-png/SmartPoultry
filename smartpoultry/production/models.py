@@ -277,11 +277,37 @@ class HealthRecord(models.Model):
     disease_name = models.CharField(max_length=100, blank=True)
     treatment = models.TextField(blank=True)
     medication = models.CharField(max_length=255, blank=True)
+    medicine_cost = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     vaccination_name = models.CharField(max_length=100, blank=True)
     date = models.DateField()
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        from core.input_rules import record_date_error
+        original = type(self).objects.filter(pk=self.pk).values_list('date', flat=True).first() if self.pk else None
+        if error := record_date_error(self.date, original):
+            raise ValidationError({'date': error})
+        if self.medicine_cost is not None and self.medicine_cost < 0:
+            raise ValidationError({'medicine_cost': 'Medicine cost cannot be negative.'})
+        if self.medicine_cost and not self.medication.strip():
+            raise ValidationError({'medication': 'Enter the name of the purchased medicine.'})
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        from expenses.models import Expense
+
+        self.full_clean()
+        super().save(*args, **kwargs)
+        if self.medicine_cost:
+            Expense.objects.update_or_create(health_record=self, defaults={
+                'user_id': self.flock.user_id, 'branch_id': self.flock.branch_id,
+                'expense_type': 'medicine', 'description': f'Medicine: {self.medication}'[:255],
+                'amount': self.medicine_cost, 'date': self.date, 'category': 'health_record',
+            })
+        else:
+            Expense.objects.filter(health_record=self).delete()
     
     def __str__(self):
         return f"{self.flock} - {self.health_status} ({self.date})"
