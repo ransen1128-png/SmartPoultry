@@ -4,6 +4,7 @@ from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.test import Client
 from django.utils import timezone
 
 from core.models import Branch, Farm
@@ -27,6 +28,10 @@ class MobileRecordActionsTests(StaticLiveServerTestCase):
         )
         self.client.force_login(owner)
         session = self.client.cookies['sessionid'].value
+        administrator = get_user_model().objects.create_superuser('qa-mobile-notifications')
+        admin_client = Client()
+        admin_client.force_login(administrator)
+        admin_session = admin_client.cookies['sessionid'].value
         actions = [
             ('/farm/branches/', 'button', 'Add Branch', '#addBranchModal'),
             ('/flocks/', 'button', 'Add New Flock', '#addFlockModal'),
@@ -46,6 +51,15 @@ class MobileRecordActionsTests(StaticLiveServerTestCase):
                 page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
                 page.set_default_timeout(5000)
                 page.context.add_cookies([{'name': 'sessionid', 'value': session, 'url': self.live_server_url}])
+                for width in (320, 390):
+                    page.set_viewport_size({'width': width, 'height': 844})
+                    page.goto(self.live_server_url + '/farm/branches/', wait_until='load')
+                    page.locator('#userNotificationBell').tap()
+                    menu = page.locator('#userNotificationMenu')
+                    expect(menu).to_be_visible()
+                    bounds = menu.bounding_box()
+                    self.assertGreaterEqual(bounds['x'], 0)
+                    self.assertLessEqual(bounds['x'] + bounds['width'], width)
                 for path, role, label, modal_selector in actions:
                     with self.subTest(path=path):
                         page.goto(self.live_server_url + path, wait_until='load', timeout=15000)
@@ -63,8 +77,25 @@ class MobileRecordActionsTests(StaticLiveServerTestCase):
                             quantity = modal.locator('[name="quantity"]').first
                             quantity.fill('46')
                             self.assertTrue(quantity.evaluate('field => field.validity.rangeOverflow'))
+                            expect(modal.locator('.sale-quantity-feedback').first).to_have_text(
+                                'Requested 46; only 45 available for this item.'
+                            )
                             quantity.fill('0.5')
                             self.assertTrue(quantity.evaluate('field => field.validity.customError'))
+                        if path == '/production-records/':
+                            page.locator('#id_quantity').fill('0')
+                            expect(page.locator('#id_quantity_feedback')).to_contain_text('Enter')
+                        if path == '/mortality-records/':
+                            page.locator('#id_quantity').fill('-1')
+                            expect(page.locator('#id_quantity_feedback')).to_have_text('Enter at least 1 chicken.')
+                page.context.add_cookies([{'name': 'sessionid', 'value': admin_session, 'url': self.live_server_url}])
+                page.goto(self.live_server_url + '/admin-dashboard/', wait_until='load')
+                page.locator('#adminNotificationBell').tap()
+                admin_menu = page.locator('.notification-menu[aria-labelledby="adminNotificationBell"]')
+                expect(admin_menu).to_be_visible()
+                bounds = admin_menu.bounding_box()
+                self.assertGreaterEqual(bounds['x'], 0)
+                self.assertLessEqual(bounds['x'] + bounds['width'], 390)
             finally:
                 browser.close()
         self.assertFalse(Revenue.objects.filter(user=owner).exists())

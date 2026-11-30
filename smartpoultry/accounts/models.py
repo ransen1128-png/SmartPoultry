@@ -1,5 +1,6 @@
 from django.db import models, router, transaction
 from django.contrib.auth.models import AbstractUser
+from django.db.models.functions import Lower
 
 
 def profile_field(name, default=None):
@@ -41,6 +42,8 @@ class UserProfile(AbstractUser):
     is_active_user = models.BooleanField(default=True)
     email_verified_at = models.DateTimeField(null=True, blank=True, editable=False)
     email_verification_pending = models.BooleanField(default=False, editable=False)
+    pending_email = models.EmailField(blank=True, editable=False)
+    email_change_nonce = models.UUIDField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -72,6 +75,9 @@ class UserProfile(AbstractUser):
     
     class Meta:
         verbose_name_plural = "User Profiles"
+        constraints = [
+            models.UniqueConstraint(Lower('email'), condition=~models.Q(email=''), name='accounts_unique_email_ci'),
+        ]
 
 
 class AccountDetails(models.Model):

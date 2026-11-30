@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -27,6 +28,54 @@ from revenue.models import Revenue
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='verification@example.com')
 class RegistrationTests(TestCase):
+    def test_email_change_requires_confirmation_from_profile_and_api(self):
+        user = get_user_model().objects.create_user('email-change', 'current@example.com', 'Password123!')
+        self.client.force_login(user)
+        self.assertRedirects(self.client.post(reverse('profile'), {
+            'username': user.username, 'email': 'First@Example.com',
+        }), reverse('profile'))
+        first_link = urlsplit(mail.outbox[-1].body.split()[-1]).path
+        url = reverse('user-detail', args=[user.pk])
+        response = self.client.patch(url, {'email': 'Second@Example.com'}, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['pending_email'], 'second@example.com')
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'current@example.com')
+        self.assertTrue(user.is_active)
+        self.assertContains(self.client.post(first_link), 'already been used or replaced', status_code=400)
+        second_link = urlsplit(mail.outbox[-1].body.split()[-1]).path
+        self.assertEqual(self.client.get(second_link).status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'current@example.com')
+        self.assertRedirects(self.client.post(second_link), reverse('profile'))
+        self.assertContains(self.client.post(second_link), 'already been used or replaced', status_code=400)
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'second@example.com')
+        self.assertEqual(user.pending_email, '')
+        self.assertIsNotNone(user.email_verified_at)
+        self.client.logout()
+        self.assertRedirects(self.client.post(reverse('login'), {
+            'email': 'SECOND@example.com', 'password': 'Password123!',
+        }), reverse('dashboard'))
+
+    def test_case_insensitive_duplicate_email_blocked_in_profile_api_and_database(self):
+        users = get_user_model().objects
+        user = users.create_user('email-owner', 'owner@example.com')
+        users.create_user('email-other', 'other@example.com')
+        self.client.force_login(user)
+        self.assertContains(self.client.post(reverse('profile'), {
+            'username': user.username, 'email': 'OTHER@example.com',
+        }), 'That email is already registered.')
+        response = self.client.patch(reverse('user-detail', args=[user.pk]),
+                                     {'email': 'OTHER@example.com'}, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('already registered', response.json()['email'][0])
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            users.filter(pk=user.pk).update(email='OTHER@example.com')
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'owner@example.com')
+        self.assertEqual(user.pending_email, '')
+
     def test_new_account_requires_login_before_dashboard(self):
         response = self.client.post(reverse('register'), {
             'username': 'new-farm-owner',

@@ -10,11 +10,19 @@
         </form>
         <a href="{% url 'login' %}" class="btn btn-outline-secondary w-100 mt-3">Back to Login</a>
     {% elif valid %}
-        <p>Confirm this address to activate your SmartPoultry account.</p>
+        {% if email_change %}
+            <p>Confirm this address to update your SmartPoultry account.</p>
+        {% else %}
+            <p>Confirm this address to activate your SmartPoultry account.</p>
+        {% endif %}
         <form method="post">{% csrf_token %}<button class="btn btn-primary w-100" type="submit">Verify Email</button></form>
     {% else %}
         <p>{{ verification_error }}</p>
-        <a href="{% url 'resend_registration' %}" class="btn btn-primary w-100 mb-2">Request a New Link</a>
+        {% if email_change %}
+            <a href="{% url 'profile' %}" class="btn btn-primary w-100 mb-2">Manage Profile</a>
+        {% else %}
+            <a href="{% url 'resend_registration' %}" class="btn btn-primary w-100 mb-2">Request a New Link</a>
+        {% endif %}
         <a href="{% url 'login' %}" class="btn btn-outline-secondary w-100">Back to Login</a>
     {% endif %}
 {% endblock %}

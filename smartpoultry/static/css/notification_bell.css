@@ -20,3 +20,11 @@
 .notification-preview-status{padding:14px 16px;font-size:.85rem;color:#64748b;margin:0}
 .notification-preview-status[data-error=true]{color:#b42318}
 .notification-preview-footer{padding:10px 12px}
+
+@media (max-width: 576px) {
+    .notification-menu[data-viewport-position] {
+        position: fixed !important;
+        inset: var(--notification-menu-top) 12px auto auto !important;
+        transform: none !important;
+    }
+}

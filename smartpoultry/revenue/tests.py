@@ -185,7 +185,7 @@ class RevenueOrderTests(TestCase):
         before = TransactionRecord.objects.count()
         response = self.order([self.item(40), self.item(50)])
         self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn('available', str(response.data['items']['2']))
+        self.assertIn('Requested 50.00; only 5.00 available', str(response.data['items']['2']))
         self.assertFalse(Revenue.objects.exists())
         self.assertEqual(self.production.available_quantity, 45)
         self.assertEqual(TransactionRecord.objects.count(), before)

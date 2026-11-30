@@ -21,6 +21,10 @@ class UserProfileAdmin(BaseUserAdmin):
     def get_inline_instances(self, request, obj=None):
         return super().get_inline_instances(request, obj) if obj else []
 
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, 'email') if obj else fields
+
     def get_queryset(self, request):
         return super().get_queryset(request).select_related('profile_details__farm')
 

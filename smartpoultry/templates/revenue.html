@@ -201,7 +201,12 @@
             const eggs = item?.revenue_type === 'eggs';
             quantity.min = eggs ? '1' : '0.01';
             quantity.step = eggs ? '1' : '0.01';
-            const error = eggs && quantity.value && !Number.isInteger(quantity.valueAsNumber) ? 'Enter a whole number of eggs.' : '';
+            let error = '';
+            if (eggs && quantity.value && !Number.isInteger(quantity.valueAsNumber)) {
+                error = 'Enter a whole number of eggs.';
+            } else if (quantity.validity.rangeOverflow) {
+                error = 'Requested ' + quantity.value + '; only ' + available + ' available for this item.';
+            }
             quantity.setCustomValidity(error);
             quantity.classList.toggle('is-invalid', Boolean(error));
             row.querySelector('.sale-quantity-feedback').textContent = error;

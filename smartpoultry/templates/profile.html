@@ -35,6 +35,9 @@
                         <div class="col-md-6 mb-3">
                             <label for="email" class="form-label">Email</label>
                             <input type="email" class="form-control" id="email" name="email" value="{{ user.email }}" required>
+                            {% if user.pending_email %}
+                                <p class="form-text mb-0">Awaiting confirmation for {{ user.pending_email }}. To resend the link, enter the new address again and save.</p>
+                            {% endif %}
                         </div>
                     </div>
                     <div class="row">

@@ -64,8 +64,11 @@ class Revenue(models.Model):
                 if (flock.status != 'active' and not editing_auto_sold) or (production.branch_id and production.branch.status != 'active'):
                     raise ValidationError({'production': 'Select production from an active flock and branch.'})
                 sold = production.revenue_sales.exclude(pk=self.pk).aggregate(total=models.Sum('quantity'))['total'] or 0
-                if self.quantity <= 0 or self.quantity > production.quantity-sold:
-                    raise ValidationError({'quantity': f'Only {production.quantity-sold} available from this production record.'})
+                available = max(0, production.quantity - sold)
+                if self.quantity <= 0:
+                    raise ValidationError({'quantity': 'Enter a quantity greater than zero.'})
+                if self.quantity > available:
+                    raise ValidationError({'quantity': f'Requested {self.quantity}; only {available} available from this production record.'})
                 if self.date < production.date:
                     raise ValidationError({'date': 'Sale date cannot be earlier than production date.'})
                 self.branch_id, self.flock_id = production.branch_id, production.flock_id

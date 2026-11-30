@@ -63,8 +63,12 @@
         const purchaseDate = sameFlock && date.value === original.originalDate ? '' : selected?.purchaseDate || '';
         quantity.max = available ?? '';
         date.min = purchaseDate;
-        const quantityError = quantity.validity.rangeOverflow
-            ? 'Mortality quantity cannot exceed the selected flock quantity (' + available + ').' : '';
+        let quantityError = '';
+        if (quantity.validity.rangeUnderflow) {
+            quantityError = 'Enter at least 1 chicken.';
+        } else if (quantity.validity.rangeOverflow) {
+            quantityError = 'Mortality quantity cannot exceed the selected flock quantity (' + available + ').';
+        }
         const dateError = date.validity.rangeUnderflow
             ? 'Mortality date cannot be before the flock purchase date (' + purchaseDate + ').' : '';
         for (const [field, error] of [[date, dateError], [quantity, quantityError]]) {

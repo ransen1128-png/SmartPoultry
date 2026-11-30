@@ -21,6 +21,13 @@ class UserProfileSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(PHONE_ERROR)
         return value
 
+    def validate_email(self, value):
+        if not value or (self.instance and self.instance.email.lower() == value.lower()):
+            return value
+        if UserProfile.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError('That email is already registered.')
+        return value.lower()
+
     def get_fields(self):
         fields=super().get_fields()
         request=self.context.get('request')
@@ -31,5 +38,5 @@ class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserProfile
         fields = ['id', 'username', 'email', 'first_name', 'last_name', 'phone', 
-                  'role', 'farm', 'is_active_user']
-        read_only_fields = ['id']
+                  'role', 'farm', 'is_active_user', 'pending_email']
+        read_only_fields = ['id', 'pending_email']

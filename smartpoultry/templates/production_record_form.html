@@ -50,7 +50,7 @@
     const dateField = document.getElementById('id_date');
     const quantityField = document.getElementById('id_quantity');
     const normalQuantityStep = quantityField.step;
-    const normalQuantityMin = quantityField.min;
+    const normalQuantityMin = quantityField.min || '0.01';
     const original = dateField.form.dataset;
     for (const field of [dateField, quantityField]) {
         field.setAttribute('aria-describedby', field.id + '_feedback');
@@ -68,8 +68,12 @@
         const unchangedEggCount = original.originalProduct === 'eggs' && Number(original.originalQuantity) === quantityField.valueAsNumber;
         quantityField.step = eggs && !unchangedEggCount ? '1' : normalQuantityStep;
         quantityField.min = eggs && !unchangedEggCount ? '1' : normalQuantityMin;
-        const quantityError = eggs && !unchangedEggCount && quantityField.value && !Number.isInteger(quantityField.valueAsNumber)
-            ? 'Enter a whole number of eggs.' : '';
+        let quantityError = '';
+        if (quantityField.value && (quantityField.valueAsNumber <= 0 || quantityField.validity.rangeUnderflow)) {
+            quantityError = eggs ? 'Enter at least 1 egg.' : 'Enter a quantity of at least ' + normalQuantityMin + '.';
+        } else if (eggs && !unchangedEggCount && quantityField.value && !Number.isInteger(quantityField.valueAsNumber)) {
+            quantityError = 'Enter a whole number of eggs.';
+        }
         for (const [field, error] of [[dateField, dateError], [quantityField, quantityError]]) {
             field.setCustomValidity(error);
             field.classList.toggle('is-invalid', Boolean(error));

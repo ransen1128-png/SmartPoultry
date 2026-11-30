@@ -16,7 +16,7 @@ from notifications.views import notification_preview
 from . import recovery_questions
 from . import health_records
 from . import farm_locations
-from .email_verification import resend_registration, verify_registration
+from .email_verification import resend_registration, verify_email_change, verify_registration
 
 urlpatterns = [
     path('revenue/<int:sale_id>/receipt/',business_views.sales_receipt,name='sales_receipt'),
@@ -35,6 +35,7 @@ urlpatterns = [
     path('register/', views.register, name='register'),
     path('register/resend-verification/', resend_registration, name='resend_registration'),
     path('register/verify/<str:token>/', verify_registration, name='verify_registration'),
+    path('profile/verify-email/<str:token>/', verify_email_change, name='verify_email_change'),
     path('logout/', views.logout_view, name='logout'),
     path('signed-out/', views.logout_complete, name='logout_complete'),
     path('session-status/', views.session_status, name='session_status'),

@@ -5,6 +5,17 @@
         tooltips.push(tooltip);
         bell.addEventListener('show.bs.dropdown',()=>tooltip.hide());
         bell.addEventListener('click',()=>tooltip.hide());
+        const menu = bell.parentElement.querySelector('.notification-menu');
+        if (menu) {
+            const position = () => {
+                menu.style.setProperty('--notification-menu-top', Math.max(8, bell.getBoundingClientRect().bottom + 8) + 'px');
+                menu.dataset.viewportPosition = '';
+            };
+            bell.addEventListener('show.bs.dropdown', position);
+            window.addEventListener('resize', () => {
+                if (menu.classList.contains('show')) position();
+            });
+        }
     });
     window.addEventListener('pagehide',()=>tooltips.forEach(tooltip=>tooltip.hide()));
     const bell=document.getElementById('userNotificationBell');

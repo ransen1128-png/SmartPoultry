@@ -12,10 +12,10 @@ from django.contrib.auth import get_user_model
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Min, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
@@ -31,6 +31,7 @@ from .forms import MortalityRecordForm, ProductionRecordForm
 from .account_rules import may_manage_account
 from .input_rules import EARLIEST_RECORD, is_record_id
 from .contact_validation import PHONE_ERROR, valid_contact_phone
+from .email_verification import EMAIL_DELIVERY_ERRORS, request_email_change, send_verification
 from .models import Feedback, RoosterAgeEstimate, Farm, Branch
 from .age_inference import bound_estimator_requests
 
@@ -46,8 +47,13 @@ def health_check(request):
     detailed payload exposes database host/name and server paths, so it is
     restricted to staff.
     """
+    revision = os.getenv('RENDER_GIT_COMMIT')
+    release = {'ok': True, 'marker': DEPLOY_MARKER}
     if not is_admin_user(request.user):
-        return JsonResponse({'ok': True, 'marker': DEPLOY_MARKER})
+        response = JsonResponse(release)
+        if revision:
+            response['X-SmartPoultry-Revision'] = revision
+        return response
     database = settings.DATABASES['default']
     from core.vision_deployment import deployment_status
     from core.vision_api import is_configured, spur_model, spur_backup_model
@@ -57,8 +63,8 @@ def health_check(request):
         'collected_logo_exists': (settings.STATIC_ROOT / 'images' / 'smartpoultry_logo.svg').exists(),
     }
     return JsonResponse({
-        'ok': True,
-        'marker': DEPLOY_MARKER,
+        **release,
+        'revision': revision or '',
         'worker_profile':os.getenv('SMARTPOULTRY_WORKER_PROFILE','unconfigured'),
         'vision_deployment':deployment_status(),
         'spur_measurement': {
@@ -128,6 +134,11 @@ def index(request):
                 try:
                     user_obj = User.objects.get(email__iexact=identifier)
                     username = user_obj.username
+                except User.MultipleObjectsReturned:
+                    return render(request, 'index.html', {
+                        'login_error': 'Incorrect email or password. Please try again.',
+                        'login_email': identifier,
+                    })
                 except User.DoesNotExist:
                     username = identifier
             user = authenticate(request, username=username, password=password)
@@ -176,9 +187,7 @@ def register(request):
                 except ValidationError as exc:
                     password_error = ' '.join(exc.messages)
             if not error and not password_error:
-                from smtplib import SMTPException
                 from .email_backend import EmailDeliveryError
-                from .email_verification import send_verification
                 try:
                     with transaction.atomic():
                         user = User.objects.create_user(username=username, email=email, password=password,
@@ -187,8 +196,10 @@ def register(request):
                         recovery_form.save(user)
                         if not send_verification(request, user):
                             raise EmailDeliveryError('Verification email was not sent.')
-                except (EmailDeliveryError, ImproperlyConfigured, SMTPException, OSError):
+                except EMAIL_DELIVERY_ERRORS:
                     error = 'The verification email could not be sent. Please try again.'
+                except IntegrityError:
+                    error = 'That username or email is already registered.'
                 else:
                     messages.success(request, 'Check your email for the verification link before logging in.', extra_tags='account-created')
                     return redirect('login')
@@ -474,7 +485,7 @@ def profile_view(request):
             messages.warning(request, PHONE_ERROR)
         elif User.objects.exclude(pk=user.pk).filter(username=username).exists():
             messages.error(request, 'That username is already taken.')
-        elif User.objects.exclude(pk=user.pk).filter(email=email).exists():
+        elif email.lower() != user.email.lower() and User.objects.exclude(pk=user.pk).filter(email__iexact=email).exists():
             messages.error(request, 'That email is already registered.')
         else:
             values = {
@@ -495,11 +506,25 @@ def profile_view(request):
             if errors:
                 messages.error(request, ' '.join(errors))
             else:
-                for name, value in changed.items():
-                    setattr(user, name, value)
-                user.save()
-                messages.success(request, 'Profile updated successfully.')
-                return redirect('profile')
+                new_email = changed.pop('email', '').lower()
+                try:
+                    with transaction.atomic():
+                        account = User.objects.select_for_update().get(pk=user.pk)
+                        for name, value in changed.items():
+                            setattr(account, name, value)
+                        if changed:
+                            account.save(update_fields=changed)
+                        if new_email and new_email != account.email.lower():
+                            request_email_change(request, account, new_email)
+                            messages.success(request, 'Check your new email for a confirmation link. Your current email stays active until you confirm.')
+                        else:
+                            messages.success(request, 'Profile updated successfully.')
+                except EMAIL_DELIVERY_ERRORS:
+                    messages.error(request, 'The confirmation email could not be sent. Please try again.')
+                except IntegrityError:
+                    messages.error(request, 'That username or email is already registered.')
+                else:
+                    return redirect('profile')
 
     return render(request, 'profile.html')
 
