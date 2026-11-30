@@ -19,4 +19,7 @@ class ReportsCase152(ReportsBrowserCase):
         self.assertEqual(report.report_type, 'monthly')
         expect(self.page.get_by_role('heading', name='Generated Reports', exact=True)).to_be_visible()
         expect(self.generated_report_row(report)).to_be_visible()
+        expect(self.generated_report_row(report).get_by_role(
+            'link', name=f'Download {report.title} as PDF', exact=True,
+        )).to_be_visible()
         expect(self.page.get_by_role('dialog', name='Successfully Added!', exact=True)).to_be_visible()

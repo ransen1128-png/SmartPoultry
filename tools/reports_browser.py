@@ -51,10 +51,13 @@ class ReportsBrowserCase(NovemberExpenseBrowserCase):
         expect(self.page.locator('#branchExpenseTotal')).to_have_text(f'\u20b1{amount}.00')
 
     def generate_monthly_report(self):
+        return self.generate_report('monthly')
+
+    def generate_report(self, period):
         with self.page.expect_response(
             lambda response: response.url.endswith('/api/reports/generate/') and response.request.method == 'POST',
         ) as saved:
-            self.page.get_by_role('button', name='Monthly', exact=True).click()
+            self.page.get_by_role('button', name=period.title(), exact=True).click()
         self.assertEqual(saved.value.status, 201, saved.value.text())
         return Report.objects.get(pk=saved.value.json()['id'], user=self.user)
 

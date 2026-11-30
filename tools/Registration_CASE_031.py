@@ -1,46 +1,40 @@
-"""Verify that the live registration form accepts valid details and redirects to login."""
+"""CASE-031 verifies that a new account must confirm its email before sign-in."""
 
-import unittest
-from uuid import uuid4
-
-
-try:
-    from tools.automation_browser import expect, launch_browser, live_base_url, live_base_url
-except ModuleNotFoundError:
-    from automation_browser import expect, launch_browser, live_base_url, live_base_url
-
-
-REGISTER_URL = f'{live_base_url()}/register/'
-LOGIN_URL = f'{live_base_url()}/login/'
-
-
-class LiveRegistrationTests(unittest.TestCase):
-    def test_case_031_valid_details_redirect_to_login(self):
-        """CASE-031 | Registration successful & user proceeds to login page."""
-        username = f'case-031-{uuid4().hex}'
-
-        browser = launch_browser()
-        try:
-            page = browser.new_page(locale='en-US')
-            page.goto(REGISTER_URL, timeout=90_000, wait_until='domcontentloaded')
-            page.get_by_label('Username', exact=True).fill(username)
-            page.get_by_label('Email', exact=True).fill(f'{username}@example.invalid')
-            password = f'Registration!32-{uuid4().hex}'
-            page.get_by_label('Password', exact=True).fill(password)
-            confirmation = page.get_by_label('Confirm Password', exact=True)
-            confirmation.fill(password)
-            for number in (1, 2):
-                page.get_by_label(f'Recovery Question {number}', exact=True).select_option(index=number - 1)
-                page.get_by_label(f'Answer {number}', exact=True).fill(f'Test answer {number} {uuid4().hex}')
-
-            page.get_by_role('button', name='Register', exact=True).click()
-
-            expect(page).to_have_url(LOGIN_URL)
-            expect(page.get_by_role('button', name='Login', exact=True)).to_be_visible()
-            print(f'Actual result: Created {username} and redirected to Login.')
-        finally:
-            browser.close()
-
+import sys
 
 if __name__ == '__main__':
-    unittest.main(verbosity=2)
+    from run_automation import main
+
+    raise SystemExit(main(['31', *sys.argv[1:]]))
+
+from django.contrib.auth import get_user_model
+from django.core import mail
+
+from tools.automation_browser import expect
+from tools.registration_browser import RegistrationBrowserCase
+
+
+class RegistrationCase031(RegistrationBrowserCase):
+    def test_case_031_registration_requires_email_activation(self):
+        self.submit_registration()
+        account = get_user_model().objects.get(email=self.email)
+        self.assertFalse(account.is_active)
+        self.assertTrue(account.email_verification_pending)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.email])
+
+        self.submit_login()
+        expect(self.page.get_by_text('Incorrect email or password. Please try again.')).to_be_visible()
+        link = self.verification_url()
+        self.page.goto(link)
+        account.refresh_from_db()
+        self.assertFalse(account.is_active)
+        self.page.get_by_role('button', name='Verify Email', exact=True).click()
+        expect(self.page).to_have_url(f'{self.live_server_url}/login/')
+
+        self.submit_login()
+        expect(self.page).to_have_url(f'{self.live_server_url}/dashboard/')
+        account.refresh_from_db()
+        self.assertIsNotNone(account.email_verified_at)
+        self.page.goto(link)
+        expect(self.page.get_by_text('This verification link has already been used.')).to_be_visible()

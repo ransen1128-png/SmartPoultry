@@ -20,11 +20,18 @@ class FarmCase043(FarmWorkflowCase):
         self.page.get_by_role('button', name='Add Branch', exact=True).click()
         form = self.page.locator('#addBranchForm')
         form.get_by_label('Branch Name', exact=True).fill(self.branch_name)
-        form.get_by_label('Address', exact=True).fill(self.branch_address)
+        address_fields = {
+            'Province': 'Cebu', 'City or municipality': 'Cebu City',
+            'Barangay': 'Lahug', 'Sitio / Barrio': 'Upper Hill',
+        }
+        for label, value in address_fields.items():
+            form.get_by_label(label, exact=True).fill(value)
         form.get_by_label('Contact Number', exact=True).fill('09123456789')
         form.get_by_role('button', name='Add Branch', exact=True).click()
         expect(self.page.locator('[data-farm-row] [data-main-branch-label]')).to_have_text('Main Branch')
         row = self.page.locator('#branchList tr[data-branch-id]')
         expect(row).to_have_count(1)
         expect(row.get_by_role('cell', name=self.branch_name, exact=True)).to_be_visible()
-        self.assertEqual(self.farm.branches.get().address, self.branch_address)
+        branch = self.farm.branches.get()
+        self.assertEqual(branch.display_address, 'Upper Hill, Lahug, Cebu City, Cebu')
+        self.assertFalse(branch.address_needs_completion)

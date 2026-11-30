@@ -205,8 +205,9 @@ class BrowserPage(Locator):
 
         def completed_file():
             return next((path for path in directory.iterdir()
-                         if path not in before and path.suffix.lower() in ('.csv', '.xlsx')), False)
-        result.value = SimpleNamespace(suggested_filename=self.wait(completed_file, 30000).name)
+                         if path not in before and path.suffix.lower() in ('.csv', '.xlsx', '.pdf')), False)
+        path = self.wait(completed_file, 30000)
+        result.value = SimpleNamespace(suggested_filename=path.name, path=path)
 
 
 class SeleniumBrowser:

@@ -1,4 +1,4 @@
-"""Rooster Age Estimator browser test CASE-132."""
+"""Chicken Age Estimator browser test CASE-132."""
 
 import sys
 
