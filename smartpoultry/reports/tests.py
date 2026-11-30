@@ -72,10 +72,16 @@ class ReportWorkflowTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_weekly_and_monthly_pdf_respect_the_saved_period_and_amounts(self):
+        farm = Farm.objects.create(owner=self.owner, name='Farm', established_date=date(2026, 1, 1))
+        branch = Branch.objects.create(farm=farm, name='Selected Branch')
+        other_branch = Branch.objects.create(farm=farm, name='Unselected Branch')
+        Expense.objects.filter(user=self.owner, description='Owner feed').update(branch=branch)
+        Expense.objects.create(user=self.owner, branch=other_branch, expense_type='feed',
+                               description='Unselected feed', amount=9999, date=self.end)
         for period, start in (('weekly', '2026-11-16'), ('monthly', '2026-11-01')):
             with self.subTest(period=period):
                 generated = self.client.post('/api/reports/generate/', {
-                    'report_type': period, 'start_date': start, 'end_date': self.end.isoformat(),
+                    'report_type': period, 'start_date': start, 'end_date': self.end.isoformat(), 'branch': branch.pk,
                 }, format='json')
                 self.assertEqual(generated.status_code, 201)
                 report = Report.objects.get(pk=generated.data['id'])
@@ -85,8 +91,17 @@ class ReportWorkflowTests(TestCase):
                 self.assertIn(f'{period}_report_{start}_to_2026-11-22.pdf', response['Content-Disposition'])
                 self.assertIn(f'{period.title()} Report'.encode(), response.content)
                 self.assertIn(f'{report.start_date:%d %b %Y} to {self.end:%d %b %Y}'.encode(), response.content)
+                self.assertIn(b'Selected Branch', response.content)
                 self.assertIn(b'625.00', response.content)
                 self.assertNotIn(b'Private other feed', response.content)
+                self.assertNotIn(b'Unselected feed', response.content)
+                excel = self.client.get(f'/api/reports/{report.pk}/download/')
+                self.assertEqual(excel.status_code, 200)
+                self.assertIn(f'{period}_report_{start}_to_2026-11-22.xlsx', excel['Content-Disposition'])
+                summary = load_workbook(io.BytesIO(excel.content))['Summary']
+                self.assertIn('Selected Branch', summary['A2'].value)
+                self.assertIn(f'{report.start_date:%B %d, %Y}', summary['A2'].value)
+                self.assertEqual(summary['B8'].value, 625)
 
     def test_monthly_generation_and_excel_use_the_explicit_range(self):
         Expense.objects.create(user=self.owner, expense_type='feed', description='October feed',

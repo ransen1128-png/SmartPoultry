@@ -1,8 +1,11 @@
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
+
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from openpyxl import load_workbook
 from core.models import Farm, Branch
 from flocks.models import Flock
 from production.models import ProductionRecord
@@ -177,13 +180,44 @@ class RevenueOrderTests(TestCase):
 
     def test_oversold_second_item_rolls_back_whole_order_and_audit(self):
         from core.models import TransactionRecord
+        self.production.quantity = 45
+        self.production.save(update_fields=['quantity'])
         before = TransactionRecord.objects.count()
-        response = self.order([self.item(60), self.item(60)])
+        response = self.order([self.item(40), self.item(50)])
         self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn('2', response.data['items'])
+        self.assertIn('available', str(response.data['items']['2']))
         self.assertFalse(Revenue.objects.exists())
-        self.assertEqual(self.production.available_quantity, 100)
+        self.assertEqual(self.production.available_quantity, 45)
         self.assertEqual(TransactionRecord.objects.count(), before)
+        accepted = self.order([self.item(20), self.item(25)])
+        self.assertEqual(accepted.status_code, 201)
+        self.assertEqual(self.production.available_quantity, 0)
+        self.assertIn(self.production.pk, {record.pk for record in
+                      self.client.get(reverse('production_records')).context['production_history']})
+        first_sale_id = accepted.json()['items'][0]['id']
+        receipt = self.client.get(reverse('sales_receipt', args=[first_sale_id]))
+        self.assertEqual(receipt.context['total'], Decimal('225.00'))
+        dashboard = self.client.get(reverse('dashboard'), {'branch': self.branch.pk, 'month': 11, 'year': 2026})
+        self.assertEqual(dashboard.context['metrics']['revenue'], Decimal('225.00'))
+        generated = self.client.post('/api/reports/generate/', {
+            'report_type': 'monthly', 'branch': self.branch.pk,
+            'start_date': '2026-11-01', 'end_date': '2026-11-30',
+        }, content_type='application/json')
+        self.assertEqual(generated.status_code, 201, generated.content)
+        downloaded = self.client.get(f"/api/reports/{generated.json()['id']}/download/")
+        workbook = load_workbook(BytesIO(downloaded.content))
+        self.assertEqual(workbook['Summary']['A8'].value, 225)
+
+    def test_separate_batches_have_independent_stock_limits(self):
+        self.production.quantity = 45
+        self.production.save(update_fields=['quantity'])
+        second = ProductionRecord.objects.create(
+            user=self.user, branch=self.branch, flock=self.flock, product_type='eggs',
+            quantity=45, unit='eggs', date=date(2026, 11, 11),
+        )
+        response = self.order([self.item(45), self.item(45, second.pk)])
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual((self.production.available_quantity, second.available_quantity), (0, 0))
 
     def test_foreign_production_rolls_back_valid_first_item(self):
         other = get_user_model().objects.create_user(username='order-outsider')

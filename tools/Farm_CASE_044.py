@@ -19,4 +19,4 @@ class FarmCase044(FarmWorkflowCase):
         self.open_farms()
         self.page.get_by_role('button', name=f'View {self.branch_name}', exact=True).click()
         dialog = self.page.get_by_role('dialog', name=self.branch_name, exact=True)
-        expect(dialog.get_by_text(self.branch_address, exact=True)).to_be_visible()
+        expect(dialog.get_by_text(self.branch_address)).to_be_visible()

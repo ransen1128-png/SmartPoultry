@@ -7,6 +7,16 @@ from core.models import Branch
 from decimal import Decimal
 
 
+def flock_start(flock):
+    """The first date the flock's birds were on the farm: the later of purchase and delivery / hatch."""
+    dates = []
+    for field, label in (('purchase_date', 'flock purchase date'), ('placement_date', 'flock delivery / hatch date')):
+        value = Flock._meta.get_field(field).to_python(getattr(flock, field))
+        if value:
+            dates.append((value, label))
+    return max(dates, key=lambda item: item[0]) if dates else None
+
+
 class ProductionRecord(models.Model):
     """Daily production records for flocks."""
     PRODUCT_TYPES = [
@@ -51,13 +61,13 @@ class ProductionRecord(models.Model):
                 previous is None or previous.product_type != 'eggs' or previous.quantity != quantity
             ):
                 errors['quantity'] = 'Enter a whole number of eggs.'
-        if self.flock_id and self.flock.purchase_date and self.date:
+        start = flock_start(self.flock) if self.flock_id else None
+        if start and self.date:
             record_date = self._meta.get_field('date').to_python(self.date)
-            purchase_date = Flock._meta.get_field('purchase_date').to_python(self.flock.purchase_date)
-            if record_date < purchase_date and (
+            if record_date < start[0] and (
                 previous is None or previous.flock_id != self.flock_id or previous.date != record_date
             ):
-                errors['date'] = f'Production date cannot be before the flock purchase date ({purchase_date:%Y-%m-%d}).'
+                errors['date'] = f'Production date cannot be before the {start[1]} ({start[0]:%Y-%m-%d}).'
         if errors:
             raise ValidationError(errors)
         desired=self.bird_count()
@@ -198,12 +208,12 @@ class MortalityRecord(models.Model):
             raise ValidationError(errors)
 
     def _purchase_date_errors(self, flock, previous):
-        purchase_date = Flock._meta.get_field('purchase_date').to_python(flock.purchase_date)
+        start = flock_start(flock)
         date = self._meta.get_field('date').to_python(self.date)
-        if purchase_date and date and date < purchase_date and (
+        if start and date and date < start[0] and (
             previous is None or previous.flock_id != self.flock_id or previous.date != date
         ):
-            return {'date': f'Mortality date cannot be before the flock purchase date ({purchase_date:%Y-%m-%d}).'}
+            return {'date': f'Mortality date cannot be before the {start[1]} ({start[0]:%Y-%m-%d}).'}
         return {}
 
     def save(self, *args, **kwargs):
@@ -290,10 +300,17 @@ class HealthRecord(models.Model):
 
     def clean(self):
         from core.input_rules import record_date_error
-        original = (type(self).objects.filter(pk=self.pk).values('date', 'affected_birds', 'disease_name').first()
+        original = (type(self).objects.filter(pk=self.pk).values('date', 'affected_birds', 'disease_name', 'flock_id').first()
                     if self.pk else None) or {}
         if error := record_date_error(self.date, original.get('date')):
             raise ValidationError({'date': error})
+        if self.flock_id and self.flock_id != original.get('flock_id'):
+            flock = self.flock
+            if flock.status != 'active' or (flock.branch_id and flock.branch.status == 'inactive'):
+                raise ValidationError({'flock': 'Select an active flock from an active branch.'})
+        details = (self.disease_name, self.treatment, self.medication, self.vaccination_name, self.notes)
+        if self.health_status in ('sick', 'treated', 'recovered') and not any(value.strip() for value in details):
+            raise ValidationError('Enter the disease, treatment, medication, vaccination or notes for this record.')
         if self.medicine_cost is not None and self.medicine_cost < 0:
             raise ValidationError({'medicine_cost': 'Medicine cost cannot be negative.'})
         legacy_missing_count = original.get('affected_birds') is None and original.get('disease_name') == self.disease_name

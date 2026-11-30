@@ -31,7 +31,9 @@ def main():
     from core.age_model_registry import candidate_entry
     variant='finetuned' if candidate_entry() else 'original'
     from core.rooster_age_classifier import predict_rooster_age
-    all_rows=list(csv.DictReader((ROOT/'spur_age/experiments/20261109T074813049131Z/split_manifest.csv').open(encoding='utf-8',newline='')))
+    manifest = ROOT / 'spur_age/experiments/20261109T074813049131Z/split_manifest.csv'
+    with manifest.open(encoding='utf-8', newline='') as stream:
+        all_rows = list(csv.DictReader(stream))
     grouped={}
     for row in all_rows:
         for field in ('source_family','pixel_sha256'):

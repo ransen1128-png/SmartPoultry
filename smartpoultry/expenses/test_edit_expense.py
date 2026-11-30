@@ -56,6 +56,14 @@ class EditExpenseTests(TestCase):
             owner=self.user, object_type='expenses.Expense', object_id=stale.pk, action='deleted',
         ).count(), 1)
 
+    def test_manual_expense_delete_retry_through_api(self):
+        url = reverse('expense-detail', args=[self.expense.pk])
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+        self.assertFalse(Expense.objects.filter(pk=self.expense.pk).exists())
+        self.assertEqual(AuditEvent.objects.filter(owner=self.user, object_type='expenses.Expense',
+                                                   object_id=self.expense.pk, action='deleted').count(), 1)
+
     def test_history_displays_identical_expense_deletes_once(self):
         fields = dict(owner=self.user, actor=self.user, actor_label=self.user.username,
                       object_type='expenses.Expense', object_id=self.expense.pk,

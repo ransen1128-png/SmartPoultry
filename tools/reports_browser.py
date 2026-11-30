@@ -65,3 +65,21 @@ class ReportsBrowserCase(NovemberExpenseBrowserCase):
         return self.page.locator('#reportsBody tr').filter(
             has=self.page.get_by_role('cell', name=report.title, exact=True),
         )
+
+    def dismiss_report_confirmation(self):
+        self.page.locator('#appDialog[open]').get_by_role(
+            'button', name='Close notification', exact=True,
+        ).click()
+
+    def assert_download(self, report, format_label, extension):
+        with self.page.expect_download() as download:
+            self.generated_report_row(report).get_by_role(
+                'link', name=f'Download {report.title} as {format_label}', exact=True,
+            ).click()
+        self.assertEqual(
+            download.value.suggested_filename,
+            f'{report.report_type}_report_{report.start_date}_to_{report.end_date}.{extension}',
+        )
+        if extension == 'pdf':
+            with download.value.path.open('rb') as document:
+                self.assertEqual(document.read(5), b'%PDF-')

@@ -18,7 +18,8 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def perform_destroy(self, instance):
         # A second request may have read this expense before the first deleted it.
-        instance = Expense.objects.select_for_update().filter(pk=instance.pk, user=self.request.user).first()
+        # Default ordering joins the nullable branch. Lock only the expense row.
+        instance = Expense.objects.select_for_update().filter(pk=instance.pk, user=self.request.user).order_by('pk').first()
         if instance is None:
             return
         if instance.inventory_purchase_id or instance.inventory_distribution_id or instance.flock_purchase_id or instance.health_record_id:

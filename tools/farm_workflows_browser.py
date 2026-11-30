@@ -89,14 +89,14 @@ class FlockWorkflowCase(FeedInventoryBrowserCase):
         expect(form.get_by_label('Flock ID', exact=True)).to_have_value('')
         return modal
 
-    def save_new_flock(self, modal):
+    def save_new_flock(self, modal, expected_id='02'):
         with self.page.expect_response(
             lambda response: response.url.endswith('/api/flocks/') and response.request.method == 'POST',
         ) as saved:
             modal.get_by_role('button', name='Save Flock', exact=True).click()
         self.assertEqual(saved.value.status, 201, saved.value.text())
         result = saved.value.json()
-        self.assertEqual(result['flock_id'], '02')
+        self.assertEqual(result['flock_id'], expected_id)
         expect(modal).to_be_hidden()
         return result
 

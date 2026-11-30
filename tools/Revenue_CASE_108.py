@@ -19,6 +19,6 @@ class RevenueCase108(RevenueBrowserCase):
         self.fill_order_header()
         line = self.fill_line(0, self.eggs, '0', '8')
         quantity = line.locator('[name="quantity"]')
-        expect(quantity).to_have_attribute('min', '0.01')
+        expect(quantity).to_have_attribute('min', '1')
         self.submit()
         self.assert_sale_blocked(quantity, 'rangeUnderflow')

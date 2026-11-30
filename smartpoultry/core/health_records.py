@@ -37,13 +37,6 @@ class HealthRecordForm(RecordDateFormMixin, StyledModelForm):
     def clean_medicine_cost(self):
         return self.cleaned_data['medicine_cost'] or 0
 
-    def clean(self):
-        data = super().clean()
-        details = ('disease_name', 'treatment', 'medication', 'vaccination_name', 'notes')
-        if data.get('health_status') in ('sick', 'treated', 'recovered') and not any(data.get(name) for name in details):
-            raise forms.ValidationError('Enter the disease, treatment, medication, vaccination or notes for this record.')
-        return data
-
     class Meta:
         model = HealthRecord
         fields = ['flock', 'date', 'health_status', 'vaccination_name', 'disease_name', 'affected_birds', 'medication', 'existing_expense', 'medicine_cost', 'treatment', 'notes']

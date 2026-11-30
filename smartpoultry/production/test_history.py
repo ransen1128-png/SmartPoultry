@@ -36,6 +36,29 @@ class ProductionHistoryTests(TestCase):
         self.assertEqual(set(api.json()), {'date', 'quantity'})
         self.assertEqual(ProductionRecord.objects.count(), 1)
 
+    def test_records_cannot_predate_the_flock_delivery_or_hatch_date(self):
+        from production.models import MortalityRecord
+        broilers = Flock.objects.create(user=self.user, branch=self.branch, flock_id='Broilers', breed='broilers',
+                                        quantity=30, acquisition_source='own', placement_date=date(2026, 11, 10))
+        early = {'branch': self.branch.pk, 'flock': broilers.pk, 'quantity': 1, 'reason': 'disease', 'date': '2026-11-05'}
+        form = self.client.post(reverse('mortality_record_create'), early)
+        self.assertIn('delivery / hatch date (2026-11-10)', form.context['form'].errors['date'][0])
+        api = self.client.post(reverse('mortality-list'), early)
+        self.assertEqual(api.status_code, 400)
+        self.assertIn('delivery / hatch date', api.json()['date'][0])
+        broilers.refresh_from_db()
+        self.assertEqual((broilers.quantity, MortalityRecord.objects.count()), (30, 0))
+        on_time = self.client.post(reverse('mortality-list'), {**early, 'date': '2026-11-10'})
+        self.assertEqual(on_time.status_code, 201, on_time.content)
+        broilers.refresh_from_db()
+        self.assertEqual(broilers.quantity, 29)
+        # Bought birds delivered after purchase: the later delivery date is the start.
+        Flock.objects.filter(pk=self.flock.pk).update(purchase_date=date(2026, 11, 1), placement_date=date(2026, 11, 3))
+        eggs = self.client.post(reverse('production-list'), {'branch': self.branch.pk, 'flock': self.flock.pk, 'product_type': 'eggs',
+                                                            'egg_size': 'large', 'quantity': '5', 'date': '2026-11-02'})
+        self.assertEqual(eggs.status_code, 400)
+        self.assertIn('delivery / hatch date (2026-11-03)', eggs.json()['date'][0])
+
     def test_unchanged_legacy_date_and_egg_count_allow_other_corrections(self):
         Flock.objects.filter(pk=self.flock.pk).update(purchase_date=date(2026, 11, 2))
         ProductionRecord.objects.filter(pk=self.batch.pk).update(quantity=Decimal('19.5'))

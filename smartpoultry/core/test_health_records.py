@@ -56,3 +56,21 @@ class HealthRecordsTests(TestCase):
         self.client.force_login(other)
         self.assertEqual(self.client.get(reverse('health_record_update', args=[record.pk])).status_code, 404)
         self.assertEqual(self.client.get(f'/api/production/health/{record.pk}/').status_code, 404)
+
+    def test_form_and_api_reject_missing_details_for_sick_flock(self):
+        data = {**self.payload, 'disease_name': '', 'medication': '', 'medicine_cost': '0'}
+        data.pop('affected_birds')
+        message = 'Enter the disease, treatment, medication, vaccination or notes'
+        self.assertContains(self.client.post(reverse('health_record_create'), data), message)
+        self.assertContains(self.client.post('/api/production/health/', data, content_type='application/json'),
+                            message, status_code=400)
+        self.assertFalse(HealthRecord.objects.exists())
+        self.assertFalse(Expense.objects.exists())
+
+    def test_form_and_api_reject_new_records_for_inactive_flock(self):
+        self.flock.status = 'inactive'
+        self.flock.save(update_fields=['status'])
+        self.assertContains(self.client.post(reverse('health_record_create'), self.payload), 'Select a valid choice')
+        self.assertContains(self.client.post('/api/production/health/', self.payload, content_type='application/json'),
+                            'Select an active flock', status_code=400)
+        self.assertFalse(HealthRecord.objects.exists())

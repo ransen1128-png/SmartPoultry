@@ -139,9 +139,10 @@ class FarmLocationTests(TestCase):
         self.assertEqual(farm.location_suggestions, {})
 
     def test_single_exact_match_is_saved_without_confirmation(self):
-        exact = [{'lat': '9.8813417', 'lon': '123.6014031', 'display_name': 'Poblacion, Argao, Cebu, Philippines',
+        exact = [{'lat': '9.8813417', 'lon': '123.6014031', 'display_name': 'Hill Farm, Upper Hill, Poblacion, Argao, Cebu, Philippines',
+                  'name': 'Hill Farm', 'addresstype': 'farm',
                   'address': {'village': 'Poblacion', 'town': 'Argao', 'state': 'Cebu', 'country': 'Philippines',
-                              'country_code': 'ph'}}]
+                              'hamlet': 'Upper Hill', 'country_code': 'ph'}}]
         with patch('core.farm_locations.requests.get') as request:
             request.return_value = Mock(status_code=200, json=Mock(return_value=exact))
             with self.captureOnCommitCallbacks(execute=True):
@@ -158,7 +159,7 @@ class FarmLocationTests(TestCase):
         branch = Branch.objects.create(farm=farm, name='Valley Branch', contact_number='09123456789',
                                        **{**FARM_ADDRESS, 'sitio': ''})
         with patch('core.farm_locations.requests.get') as request:
-            request.return_value = Mock(status_code=200, json=Mock(return_value=exact))
+            request.return_value = Mock(status_code=200, json=Mock(return_value=[{**exact[0], 'name': branch.name}]))
             response = self.action(branch, 'locate')
         self.assertRedirects(response, self.map, fetch_redirect_response=False)
         branch.refresh_from_db()
@@ -172,8 +173,14 @@ class FarmLocationTests(TestCase):
         town_only = {'lat': '9.8962', 'lon': '123.5783', 'display_name': 'Argao, Cebu, Philippines',
                      'address': {'town': 'Argao', 'state': 'Cebu', 'country_code': 'ph'}}
         other_barangay = {**town_only, 'address': {'village': 'Talaga', 'town': 'Argao', 'state': 'Cebu', 'country_code': 'ph'}}
-        exact = {**town_only, 'address': {'village': 'Poblacion', 'town': 'Argao', 'state': 'Cebu', 'country_code': 'ph'}}
-        for results in ([town_only], [other_barangay], [exact, town_only], MATCHES[:1]):
+        locality = {**town_only, 'addresstype': 'village',
+                    'address': {'village': 'Poblacion', 'town': 'Argao', 'state': 'Cebu', 'country_code': 'ph'}}
+        property_match = {**locality, 'name': farm.name, 'addresstype': 'farm'}
+        different_sitio = {**property_match, 'address': {**locality['address'], 'hamlet': 'Lower Hill'}}
+        similar_barangay = {**property_match, 'address': {**locality['address'], 'village': 'Poblacion Norte',
+                                                          'hamlet': 'Upper Hill'}}
+        for results in ([town_only], [other_barangay], [locality], [property_match], [different_sitio],
+                        [similar_barangay], [locality, town_only], MATCHES[:1]):
             with self.subTest(results=results):
                 Farm.objects.filter(pk=farm.pk).update(location_suggestions={}, latitude=None, longitude=None,
                                                        confirmed_location_address='')
@@ -184,6 +191,24 @@ class FarmLocationTests(TestCase):
                 self.assertFalse(confirmed(farm))
                 self.assertIsNone(farm.latitude)
                 self.assertContains(page, 'These matches can be approximate')
+
+    def test_legacy_automatic_pin_remains_available_for_review_and_manual_confirmation(self):
+        farm = create_farm(self.owner)
+        farm.latitude = Decimal('9.881342')
+        farm.longitude = Decimal('123.601403')
+        farm.confirmed_location_address = address_key(farm)
+        farm.location_suggestions = {'address_key': address_key(farm), 'status': 'auto_confirmed'}
+        farm.save()
+        self.assertEqual(self.client.get(self.map).context['pins'], [])
+        with patch('core.farm_locations.requests.get', side_effect=requests.Timeout):
+            page = self.client.get(self.action(farm, 'locate').url)
+        self.assertContains(page, 'The previous lookup returned an unverified location.')
+        farm.refresh_from_db()
+        self.assertFalse(confirmed(farm))
+        self.assertEqual(farm.latitude, Decimal('9.881342'))
+        self.assertRedirects(self.save_pin(farm), self.map)
+        farm.refresh_from_db()
+        self.assertTrue(confirmed(farm))
 
     def test_missing_provider_and_non_philippine_or_invalid_matches(self):
         with self.settings(FARM_GEOCODER_URL=''):

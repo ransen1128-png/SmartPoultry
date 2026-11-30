@@ -38,6 +38,9 @@ def address_changed(record, previous_key):
 
 
 def confirmed(record):
+    prior_match = record.location_suggestions
+    if prior_match and not prior_match.get('matched_property'):
+        return False
     return (record.latitude is not None and record.longitude is not None
             and record.confirmed_location_address == address_key(record))
 
@@ -90,6 +93,8 @@ def geocode(address):
             matches.append({
                 **{key: str(value) for key, value in pin.cleaned_data.items()},
                 'label': str(result.get('display_name') or address)[:512],
+                'name': str(result.get('name') or '')[:255],
+                'address_type': result.get('addresstype'),
                 'places': [str(value)[:120] for value in details.values()][:20] if isinstance(details, dict) else [],
             })
     return {'status': 'suggested' if matches else 'no_match', 'matches': matches}
@@ -101,19 +106,25 @@ PLACE_NOISE = {'city', 'of', 'municipality', 'municipal', 'barangay', 'brgy', 'p
 
 def place_words(value):
     words = ''.join(ch if ch.isalnum() else ' ' for ch in value.casefold()).split()
-    return {word for word in words if word not in PLACE_NOISE} or set(words)
+    return tuple(word for word in words if word not in PLACE_NOISE) or tuple(words)
 
 
 def exact_match(record, result):
-    """One match whose returned address names the saved barangay, city or municipality, and province."""
+    """Auto-confirm only a uniquely matched, named property with the saved address."""
     if result.get('status') != 'suggested' or len(result.get('matches', [])) != 1:
         return None
     match = result['matches'][0]
-    places = [place_words(place) for place in match.get('places', [])]
-    required = [record.barangay, record.city, record.province]
-    if not places or not all(part.strip() for part in required):
+    if match.get('address_type') not in ('farm', 'farmyard', 'house', 'building'):
         return None
-    if all(any(place_words(part) <= place for place in places) for part in required):
+    if place_words(match.get('name', '')) != place_words(record.name):
+        return None
+    places = {place_words(place) for place in match.get('places', [])}
+    required = [record.barangay, record.city, record.province]
+    if not all(part.strip() for part in required):
+        return None
+    if record.sitio:
+        required.append(record.sitio)
+    if all(place_words(part) in places for part in required):
         return match
     return None
 
@@ -136,11 +147,12 @@ def refresh_suggestions(record):
         if saved and address_key(saved) == key and not confirmed(saved):
             match = exact_match(saved, result)
             if match:
-                # A single match naming the same barangay, city and province is saved directly.
                 saved.latitude = Decimal(match['latitude'])
                 saved.longitude = Decimal(match['longitude'])
                 saved.confirmed_location_address = key
-                saved.location_suggestions = {'address_key': key, 'status': 'auto_confirmed', 'label': match['label']}
+                saved.location_suggestions = {
+                    'address_key': key, 'status': 'auto_confirmed', 'label': match['label'], 'matched_property': True,
+                }
                 saved.save(update_fields=['latitude', 'longitude', 'confirmed_location_address', 'location_suggestions'])
             elif stored_suggestions(saved).get('status') != 'suggested':
                 saved.location_suggestions = {'address_key': key, **result}
@@ -161,6 +173,7 @@ def location_entry(record, kind):
         'kind': 'Main farm' if kind == 'farm' else 'Branch',
         'details': details, 'action': reverse('update_farm_location', args=[kind, record.pk]),
         'confirmed': is_confirmed, 'needs_review': record.latitude is not None and not is_confirmed,
+        'address_changed': record.confirmed_location_address != address_key(record),
         'latitude': record.latitude, 'longitude': record.longitude,
         'address_key': address_key(record), 'lookup': stored_suggestions(record),
     }

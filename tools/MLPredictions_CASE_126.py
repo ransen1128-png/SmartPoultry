@@ -17,7 +17,7 @@ class MLPredictionsCase126(MLPredictionsBrowserCase):
         chart = self.plotted_data('predictionChart')
         november = chart['labels'].index('Nov 2026')
         actual = chart['series']['Actual Revenue']
-        forecast = chart['series']['Predicted Revenue']
+        forecast = chart['series']['Forecast Revenue']
         self.assertEqual(actual[november], 332)
         self.assertIsNone(forecast[november])
         self.assertEqual(chart['labels'][november + 1:], self.forecast_months)

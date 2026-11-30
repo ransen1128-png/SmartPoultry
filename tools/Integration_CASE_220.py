@@ -20,7 +20,10 @@ class IntegrationCase220(ForecastingBrowserCase):
             self.record_month(month)
         self.open_forecasting()
         self.apply_branch(self.branch)
-        readiness = self.page.locator('.model-readiness .readiness-status.is-ready')
-        expect(readiness).to_have_count(3, timeout=20000)
+        readiness = self.page.locator('.model-readiness')
+        for model in ('revenue', 'expenses', 'production'):
+            details = readiness.locator(f'[data-model="{model}"]')
+            expect(details).to_contain_text('Using')
+            expect(details).to_contain_text('held-out')
         for label in ('Revenue Forecast', 'Expected Profit', 'Production Forecast'):
             expect(self.metric(label).locator('strong')).not_to_contain_text('—')

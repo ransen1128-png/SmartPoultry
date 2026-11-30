@@ -7,7 +7,7 @@ if __name__ == "__main__":
 
     raise SystemExit(main(["87", *sys.argv[1:]]))
 
-from tools.automation_browser import expect
+from tools.automation_browser import expect_field_error
 
 from tools.mortality_records_browser import MortalityRecordsBrowserCase
 
@@ -16,7 +16,7 @@ class MortalityRecordsCase087(MortalityRecordsBrowserCase):
     def test_case_087_zero_quantity_rejected(self):
         self.fill_add_form(quantity='0')
         self.submit()
-        expect(self.page.locator('main form')).to_contain_text(
-            'Mortality quantity must be greater than zero.',
-        )
+        field = self.page.locator('#id_quantity')
+        self.assertTrue(field.evaluate('input => input.validity.rangeUnderflow'))
+        expect_field_error(field)
         self.assert_no_record_saved()
