@@ -13,7 +13,7 @@
         <div class="signup-brand"><img src="{% static 'images/smartpoultry_logo.svg' %}" alt="">SmartPoultry</div>
         {% if step == 'email' %}
             <h1>Create your account</h1>
-            <p>Enter your Gmail address to verify it and get started.</p>
+            <p>Enter your Gmail address to receive a six-digit verification code.</p>
             <form method="post">
                 {% csrf_token %}
                 <label for="email">Gmail address</label>
@@ -21,9 +21,12 @@
                     placeholder="you@gmail.com" value="{{ form.email.value|default_if_none:'' }}"
                     {% if form.email.errors %}aria-invalid="true" aria-describedby="email-error"{% endif %}>
                 {% if form.email.errors %}<div class="signup-error" id="email-error" role="alert">{{ form.email.errors.0 }}</div>{% endif %}
-                <button class="signup-primary" type="submit">Continue</button>
+                <button class="signup-primary" type="submit">Send verification code</button>
             </form>
-            {% if has_challenge %}<a class="signup-link" href="{% url 'register_code' %}">Back to verification</a>{% endif %}
+            <div class="signup-links">
+                {% if has_challenge %}<a href="{% url 'register_code' %}">Back to verification</a>{% endif %}
+                <a href="{% url 'resend_registration' %}">Resend a previous verification link</a>
+            </div>
             <p class="signup-footer">Already have an account? <a href="{% url 'login' %}">Log in</a></p>
         {% elif step == 'code' %}
             <h1>Check your inbox</h1>

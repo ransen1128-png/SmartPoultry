@@ -15,7 +15,7 @@ class RegistrationCase025(RegistrationBrowserCase):
 
     def test_case_025_empty_required_fields(self):
         self.page.goto(self.live_server_url + '/register/')
-        self.page.get_by_role('button', name='Continue', exact=True).click()
+        self.page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(self.page.get_by_label('Gmail address')).to_be_focused()
         self.open_account_form()
         self.page.get_by_role('button', name='Create account', exact=True).click()

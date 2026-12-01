@@ -34,6 +34,11 @@ from revenue.models import Revenue
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='verification@example.com')
 class RegistrationTests(TestCase):
+    def test_registration_owns_verification_link_navigation(self):
+        destination = reverse('resend_registration')
+        self.assertContains(self.client.get(reverse('register')), f'href="{destination}"')
+        self.assertNotContains(self.client.get(reverse('login')), f'href="{destination}"')
+
     @override_settings(
         EMAIL_BACKEND='core.email_backend.GmailEmailBackend',
         DEFAULT_FROM_EMAIL='SmartPoultry <admin@example.com>',
@@ -184,8 +189,8 @@ class RegistrationTests(TestCase):
             self.assertContains(self.client.get(reverse('verify_registration', args=[token])),
                                 'verification link has expired', status_code=400)
         url = reverse('resend_registration')
-        self.assertRedirects(self.client.post(url, {'email': email}), reverse('login'))
-        self.assertRedirects(self.client.post(url, {'email': email}), reverse('login'))
+        self.assertRedirects(self.client.post(url, {'email': email}), url)
+        self.assertRedirects(self.client.post(url, {'email': email}), url)
         self.assertEqual(len(mail.outbox), 1)
         fresh_link = urlsplit(mail.outbox[0].body.split()[-1]).path
         self.assertRedirects(self.client.post(fresh_link), reverse('login'))

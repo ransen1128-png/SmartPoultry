@@ -190,5 +190,5 @@ def resend_registration(request):
             except EMAIL_DELIVERY_ERRORS:
                 cache.delete(cache_key)
         messages.success(request, 'If a registration is awaiting verification, check your email for the verification link.')
-        return redirect('login')
+        return redirect('resend_registration')
     return render(request, 'registration_email_verify.html', {'resend_form': form})

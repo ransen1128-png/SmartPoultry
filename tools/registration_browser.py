@@ -30,7 +30,7 @@ class RegistrationBrowserCase(StaticLiveServerTestCase):
         page = self.page
         page.goto(f'{self.live_server_url}/register/')
         page.get_by_label('Gmail address', exact=True).fill(self.email)
-        page.get_by_role('button', name='Continue', exact=True).click()
+        page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(page).to_have_url(f'{self.live_server_url}/register/code/')
 
     def fill_registration(self):
