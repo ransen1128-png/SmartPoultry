@@ -259,6 +259,14 @@ def locations_page(request):
         entries = [location_entry(farm, 'farm')]
         entries.extend(location_entry(branch, 'branch') for branch in farm.branches.all())
     selected = next((entry for entry in entries if entry['key'] == request.GET.get('edit')), None)
+    google_maps_enabled = bool(settings.GOOGLE_MAPS_EMBED_API_KEY)
+    google_preview = None
+    if google_maps_enabled:
+        selected_key = request.GET.get('google')
+        google_preview = next((entry for entry in entries if entry['key'] == selected_key and entry['address']), None)
+        if google_preview:
+            query = urlencode({'key': settings.GOOGLE_MAPS_EMBED_API_KEY, 'q': google_preview['address']})
+            google_preview = {**google_preview, 'embed_url': f'https://www.google.com/maps/embed/v1/place?{query}'}
     pins = []
     for entry in entries:
         if not entry['confirmed'] and not entry['match']:
@@ -270,6 +278,7 @@ def locations_page(request):
         pins.append(pin)
     return render(request, 'farm_locations.html', {
         'entries': entries, 'selected': selected, 'pins': pins,
+        'google_maps_enabled': google_maps_enabled, 'google_preview': google_preview,
         'tile_url': settings.FARM_MAP_TILE_URL,
         'tile_attribution': settings.FARM_MAP_TILE_ATTRIBUTION,
         'tile_attribution_url': settings.FARM_MAP_TILE_ATTRIBUTION_URL,

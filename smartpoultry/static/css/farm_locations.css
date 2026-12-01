@@ -19,6 +19,14 @@
     overflow-y: auto;
 }
 
+.farm-google-map {
+    display: block;
+    width: 100%;
+    height: clamp(14rem, 45vh, 25rem);
+    border: 0;
+    border-radius: var(--bs-border-radius);
+}
+
 .farm-map-pin {
     background: #c82433;
     border: 2px solid #fff;

@@ -1,24 +1,30 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/record_pages.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/analysis_workspaces.css' %}?v=20261125">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/record_pages.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/analysis_workspaces.css' %}?v=20261201">{% endblock %}
 
 {% block content %}
-<div class="page-heading">
+<div class="page-heading estimator-heading">
     <div class="workspace-title"><span class="workspace-icon" aria-hidden="true"><i class="bi bi-magic"></i></span><div><h1>Chicken Age Estimator</h1><p>Estimate a chicken's age using spur analysis.</p></div></div>
     <a class="btn btn-outline-primary btn-sm" href="{% url 'spur_cache_connection' %}"><i class="bi bi-layers me-1" aria-hidden="true"></i>Spur Cache</a>
 </div>
 <div class="estimator-hint"><i class="bi bi-info-circle-fill" aria-hidden="true"></i>Use a clear photograph of a chicken or a close-up of a chicken's leg and spur. Choose a JPEG, PNG, or WebP file. Age estimation was developed using rooster photographs with age labels from 1 to 24 months.</div>
-<form class="panel-card rooster-estimator estimator-workspace" method="post" enctype="multipart/form-data" data-estimator-form>
+<form class="rooster-estimator estimator-workspace" method="post" enctype="multipart/form-data" data-estimator-form>
     {% csrf_token %}
     <div class="estimator-layout">
-        <label class="estimator-dropzone" id="estimatorDropzone" for="photos">
-            <input class="visually-hidden" id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required aria-describedby="photoSelection" data-max-files="{{ max_photos }}">
-            <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><strong>Upload Chicken Photo</strong>
-            <span id="photoSelection" role="status">Drag and drop an image here, or click to choose a file</span>
-            <span class="btn btn-outline-primary btn-sm"><i class="bi bi-image me-1" aria-hidden="true"></i>Choose Photo</span>
-        </label>
-        <div class="estimator-options">
-            <h2>Analysis Options</h2>
+        <section class="estimator-panel estimator-upload-panel" aria-labelledby="estimatorUploadTitle">
+            <div class="estimator-dropzone" id="estimatorDropzone">
+                <input class="visually-hidden" id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required aria-label="Chicken photos" aria-describedby="photoSelection" data-max-files="{{ max_photos }}">
+                <h2 id="estimatorUploadTitle"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Upload Chicken Photo</h2>
+                <div id="roosterCards" class="estimator-previews"></div>
+                <span id="photoSelection" class="estimator-selection" role="status">Drag and drop a photo here, or choose a file.</span>
+                <div class="estimator-upload-actions">
+                    <label for="photos" class="btn btn-outline-primary"><i class="bi bi-image me-1" aria-hidden="true"></i><span id="chooseEstimatorPhoto">Choose Photo</span></label>
+                    <button class="btn btn-outline-danger" id="removeEstimatorPhoto" type="button" hidden><i class="bi bi-trash me-1" aria-hidden="true"></i><span id="removeEstimatorPhotoText">Remove</span></button>
+                </div>
+            </div>
+        </section>
+        <section class="estimator-panel estimator-options" aria-labelledby="estimatorOptionsTitle">
+            <h2 id="estimatorOptionsTitle">Analysis Options</h2>
             <div class="estimator-option"><label for="useCalibration"><input id="useCalibration" class="form-check-input me-2" type="checkbox" aria-controls="calibrationFields" aria-expanded="false">Optional measurement calibration</label><button type="button" class="record-help-button" data-record-help="calibrationHelp" data-help-title="Measurement calibration" aria-label="About measurement calibration"><i class="bi bi-info-circle-fill" aria-hidden="true"></i></button></div>
             <div id="calibrationFields" class="mb-3" hidden>
                 <label class="form-label" for="pixelsPerCm">Known image scale (pixels per centimeter)</label>
@@ -32,9 +38,8 @@
                 <button class="btn btn-primary" type="submit" name="analysis_mode" value="full" data-record-help="fullAnalysisHelp" data-help-title="Estimate Age"><i class="bi bi-stars me-1" aria-hidden="true"></i>Estimate Age</button>
                 <button class="btn btn-outline-primary" type="submit" name="analysis_mode" value="age_only" data-record-help="quickAnalysisHelp" data-help-title="Quick Age Estimate">Quick Age Estimate</button>
             </div>
-        </div>
+        </section>
     </div>
-    <div id="roosterCards" class="rooster-card-list"></div>
     <details class="estimator-details"><summary>Model availability and limitations</summary>
     {% if not models_checked %}
         <div class="alert alert-info" role="status">Upload a photo to start analysis. Model availability is checked when you submit; the first analysis after a server restart also loads the models. Age predictions are estimates; accuracy on unseen chickens is not established.</div>
@@ -244,12 +249,10 @@
 
 {% block extra_js %}
 <script src="{% static 'js/record_help.js' %}?v=1"></script>
-<script src="{% static 'js/estimator_upload.js' %}?v=4"></script>
+<script src="{% static 'js/estimator_upload.js' %}?v=5"></script>
 {{ results|json_script:"poultry-analysis-results" }}
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const cardList = document.getElementById('roosterCards');
-        const photoInput = document.getElementById('photos');
         const namespace = 'http://www.w3.org/2000/svg';
         const results = JSON.parse(document.getElementById('poultry-analysis-results').textContent);
         results.forEach(result => {
@@ -302,29 +305,6 @@
             });
         });
 
-        photoInput.addEventListener('change', function () {
-            cardList.replaceChildren();
-            Array.from(photoInput.files).forEach((file, index) => {
-                const card = document.createElement('section');
-                card.className = 'rooster-input-card';
-                const header = document.createElement('div');
-                header.className = 'rooster-card-header';
-                const title = document.createElement('strong');
-                const fileName = document.createElement('span');
-                title.textContent = `Image ${index + 1}`;
-                fileName.textContent = file.name;
-                header.append(title, fileName);
-                const preview = document.createElement('div');
-                preview.className = 'rooster-preview';
-            const image = document.createElement('img');
-                image.alt = `Uploaded chicken image ${index + 1}`;
-                image.src = URL.createObjectURL(file);
-            image.onload = () => URL.revokeObjectURL(image.src);
-            preview.appendChild(image);
-                card.append(header, preview);
-                cardList.appendChild(card);
-            });
-        });
     });
 </script>
 {% endblock %}

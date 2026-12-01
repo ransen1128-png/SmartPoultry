@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 import importlib.util
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 import unittest
 from unittest.mock import Mock, patch
 
@@ -127,6 +128,23 @@ class FarmLocationTests(TestCase):
             self.assertEqual(self.save_pin(record).status_code, 404)
         self.client.logout()
         self.assertEqual(self.client.get(self.map).status_code, 302)
+
+    @override_settings(GOOGLE_MAPS_EMBED_API_KEY='test-embed-key')
+    def test_preview_uses_only_the_selected_owners_saved_address(self):
+        farm = create_farm(self.owner)
+        other = get_user_model().objects.create_user('other-map-preview-owner')
+        other_farm = create_farm(other, 'Other private farm')
+        page = self.client.get(self.map)
+        self.assertContains(page, 'Preview in Google Maps')
+        self.assertNotContains(page, 'test-embed-key')
+        preview = self.client.get(self.map, {'google': f'farm-{farm.pk}'})
+        url = urlsplit(preview.context['google_preview']['embed_url'])
+        self.assertEqual((url.scheme, url.netloc, url.path), ('https', 'www.google.com', '/maps/embed/v1/place'))
+        self.assertEqual(parse_qs(url.query), {'key': ['test-embed-key'], 'q': ['Original address, Philippines']})
+        self.assertContains(preview, 'referrerpolicy="strict-origin-when-cross-origin"')
+        foreign = self.client.get(self.map, {'google': f'farm-{other_farm.pk}'})
+        self.assertNotContains(foreign, 'test-embed-key')
+        self.assertNotContains(foreign, 'Other private farm')
 
     def test_late_suggestion_cannot_replace_result_for_a_changed_address(self):
         farm = create_farm(self.owner)

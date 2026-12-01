@@ -65,10 +65,24 @@
                         {% endwith %}
                         <div class="col-12 d-flex flex-wrap gap-2">
                             <button class="btn btn-primary" type="submit" disabled>Confirm Location</button>
-                            {% if selected.google_maps %}<a class="btn btn-outline-primary" href="{{ selected.google_maps }}" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>{% endif %}
+                            {% if selected.google_maps %}
+                                {% if google_maps_enabled %}<a class="btn btn-outline-primary" href="?edit={{ selected.key }}&amp;google={{ selected.key }}#googleMapPreview">Preview in Google Maps</a>
+                                {% else %}<a class="btn btn-outline-primary" href="{{ selected.google_maps }}" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>{% endif %}
+                            {% endif %}
                             <a class="btn btn-outline-secondary" href="{% url 'farm_locations' %}">Cancel</a>
                         </div>
                     </form>
+                </section>
+                {% endif %}
+                {% if google_preview %}
+                <section id="googleMapPreview" class="mt-3" aria-labelledby="googleMapPreviewTitle">
+                    <h3 id="googleMapPreviewTitle" class="h6">Google Maps preview for {{ google_preview.name }}</h3>
+                    <p class="small text-muted">{{ google_preview.address }}</p>
+                    <iframe class="farm-google-map" title="Google Maps preview for {{ google_preview.name }}"
+                        src="{{ google_preview.embed_url }}" loading="lazy"
+                        referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                    <a class="btn btn-sm btn-outline-secondary mt-2" href="{{ google_preview.google_maps }}"
+                        target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
                 </section>
                 {% endif %}
             </div>
@@ -97,7 +111,10 @@
                             </form>
                         {% endif %}
                         <a class="btn btn-sm btn-outline-secondary" href="{{ entry.details }}">View Details</a>
-                        {% if entry.google_maps %}<a class="btn btn-sm btn-outline-secondary" href="{{ entry.google_maps }}" target="_blank" rel="noopener noreferrer">Google Maps</a>{% endif %}
+                        {% if entry.google_maps %}
+                            {% if google_maps_enabled %}<a class="btn btn-sm btn-outline-secondary" href="?google={{ entry.key }}#googleMapPreview">Preview in Google Maps</a>
+                            {% else %}<a class="btn btn-sm btn-outline-secondary" href="{{ entry.google_maps }}" target="_blank" rel="noopener noreferrer">Google Maps</a>{% endif %}
+                        {% endif %}
                     </div>
                 </li>
                 {% empty %}
