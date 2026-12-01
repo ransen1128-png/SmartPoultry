@@ -1,7 +1,7 @@
-image,age_months,chicken_id
-1-3months.jpg,3,CH001
-4-6months.jpg,6,CH002
-7-12months.jpg,12,CH003
-13-24months.jpg,18,CH004
-1month.jpg,1,CH004
+image,age_months,chicken_id,photo_date,hatch_date,hatch_date_status
+1-3months.jpg,3,CH001,,,missing_photo_and_hatch_record
+4-6months.jpg,6,CH002,,,missing_photo_and_hatch_record
+7-12months.jpg,12,CH003,,,missing_photo_and_hatch_record
+13-24months.jpg,18,CH004,,,missing_photo_and_hatch_record
+1month.jpg,1,CH004,,,missing_capture_date_and_hatch_record
 
