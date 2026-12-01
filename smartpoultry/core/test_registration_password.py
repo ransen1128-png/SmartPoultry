@@ -1,4 +1,7 @@
+from urllib.parse import urlsplit
+
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -27,6 +30,9 @@ class RegistrationPasswordTests(TestCase):
 
     def test_valid_password_registers_and_returns_to_login(self):
         response = self.client.post(reverse('register'), self.details('Strong-secret!79'), follow=True)
-        self.assertContains(response, 'Registration Successful!')
+        self.assertContains(response, 'Check your email')
+        self.assertFalse(get_user_model().objects.filter(username='new-owner').exists())
+        path = urlsplit(mail.outbox[0].body.split()[-1]).path
+        self.assertRedirects(self.client.post(path), reverse('login'))
         self.assertTrue(get_user_model().objects.get(username='new-owner').check_password('Strong-secret!79'))
         self.assertNotIn('_auth_user_id', self.client.session)

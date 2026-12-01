@@ -1,8 +1,10 @@
 from datetime import timedelta
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core import mail
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -35,8 +37,11 @@ class RecoveryQuestionTests(TestCase):
     def test_registration_requires_recovery_and_stores_hashes(self):
         details = {**self.details, 'username': 'new-owner', 'email': 'new@example.com'}
         response = self.client.post(reverse('register'), details, follow=True)
-        self.assertContains(response, 'Registration Successful!')
+        self.assertContains(response, 'Check your email')
         self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertFalse(AccountRecovery.objects.filter(user__username='new-owner').exists())
+        path = urlsplit(mail.outbox[0].body.split()[-1]).path
+        self.assertRedirects(self.client.post(path), reverse('login'))
         profile = AccountRecovery.objects.get(user__username='new-owner')
         self.assertNotEqual(profile.answer_one_hash, details['answer_one'])
         self.assertNotIn(details['answer_one'], profile.answer_one_hash)

@@ -57,12 +57,15 @@ class RecoverySetupForm(forms.Form):
         return data
 
     def save(self, user):
-        return AccountRecovery.objects.create(
-            user=user,
-            question_one=self.cleaned_data['question_one'], question_two=self.cleaned_data['question_two'],
-            answer_one_hash=make_password(normalize_answer(self.cleaned_data['answer_one'])),
-            answer_two_hash=make_password(normalize_answer(self.cleaned_data['answer_two'])),
-        )
+        return AccountRecovery.objects.create(user=user, **self.hashed_details())
+
+    def hashed_details(self):
+        return {
+            'question_one': self.cleaned_data['question_one'],
+            'question_two': self.cleaned_data['question_two'],
+            'answer_one_hash': make_password(normalize_answer(self.cleaned_data['answer_one'])),
+            'answer_two_hash': make_password(normalize_answer(self.cleaned_data['answer_two'])),
+        }
 
 
 def verify_answers(profile, one, two):

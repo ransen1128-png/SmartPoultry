@@ -145,6 +145,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Use HTTPS email delivery: Render's free plan blocks standard SMTP ports.
 EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'core.email_backend.ResendEmailBackend')
 RESEND_API_KEY = os.getenv('RESEND_API_KEY', '').strip()
+GMAIL_OAUTH_CLIENT_ID = os.getenv('GMAIL_OAUTH_CLIENT_ID', '').strip()
+GMAIL_OAUTH_CLIENT_SECRET = os.getenv('GMAIL_OAUTH_CLIENT_SECRET', '').strip()
+GMAIL_OAUTH_REFRESH_TOKEN = os.getenv('GMAIL_OAUTH_REFRESH_TOKEN', '').strip()
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', '').strip()
 EMAIL_TIMEOUT = 10
 PASSWORD_RESET_TIMEOUT = 30 * 60

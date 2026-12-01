@@ -12,6 +12,8 @@
     {% elif valid %}
         {% if email_change %}
             <p>Confirm this address to update your SmartPoultry account.</p>
+        {% elif pending_registration %}
+            <p>Verify your email address to create your SmartPoultry account.</p>
         {% else %}
             <p>Confirm this address to activate your SmartPoultry account.</p>
         {% endif %}
@@ -22,6 +24,7 @@
             <a href="{% url 'profile' %}" class="btn btn-primary w-100 mb-2">Manage Profile</a>
         {% else %}
             <a href="{% url 'resend_registration' %}" class="btn btn-primary w-100 mb-2">Request a New Link</a>
+            {% if pending_registration %}<a href="{% url 'register' %}" class="btn btn-outline-primary w-100 mb-2">Start a New Registration</a>{% endif %}
         {% endif %}
         <a href="{% url 'login' %}" class="btn btn-outline-secondary w-100">Back to Login</a>
     {% endif %}

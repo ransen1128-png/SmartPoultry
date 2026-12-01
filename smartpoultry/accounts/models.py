@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.db import models, router, transaction
 from django.contrib.auth.models import AbstractUser
 from django.db.models.functions import Lower
@@ -86,6 +88,19 @@ class AccountDetails(models.Model):
     last_name = models.CharField(max_length=150, blank=True)
     phone = models.CharField(max_length=20, blank=True)
     farm = models.ForeignKey('core.Farm', on_delete=models.SET_NULL, null=True, blank=True)
+
+
+class PendingRegistration(models.Model):
+    """Temporary registration details held until the email address is verified."""
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    username = models.CharField(max_length=150)
+    email = models.EmailField(db_index=True)
+    password_hash = models.CharField(max_length=128)
+    question_one = models.CharField(max_length=24)
+    question_two = models.CharField(max_length=24)
+    answer_one_hash = models.CharField(max_length=256)
+    answer_two_hash = models.CharField(max_length=256)
+    expires_at = models.DateTimeField(db_index=True)
 
 
 class UserRole(models.Model):

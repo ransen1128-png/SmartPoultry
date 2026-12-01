@@ -31,7 +31,7 @@ from .forms import MortalityRecordForm, ProductionRecordForm
 from .account_rules import may_manage_account
 from .input_rules import EARLIEST_RECORD, is_record_id
 from .contact_validation import PHONE_ERROR, valid_contact_phone
-from .email_verification import EMAIL_DELIVERY_ERRORS, request_email_change, send_verification
+from .email_verification import EMAIL_DELIVERY_ERRORS, request_email_change, start_registration
 from .models import Feedback, RoosterAgeEstimate, Farm, Branch
 from .age_inference import bound_estimator_requests
 
@@ -162,7 +162,7 @@ def register(request):
     from .recovery_questions import RecoverySetupForm
     recovery_form = RecoverySetupForm(request.POST if request.method == 'POST' else None)
     if request.method == 'POST':
-        username = request.POST.get('username', '').strip()
+        username = User.normalize_username(request.POST.get('username', '').strip())
         email = request.POST.get('email', '').strip().lower()
         password = request.POST.get('password', '')
         password2 = request.POST.get('password2', '')
@@ -178,30 +178,25 @@ def register(request):
             error = 'Complete both recovery questions and answers below.'
         else:
             try:
-                validate_email(email)
+                candidate = User(username=username, email=email)
+                for name in ('username', 'email'):
+                    User._meta.get_field(name).clean(getattr(candidate, name), candidate)
             except ValidationError as exc:
                 error = ' '.join(exc.messages)
             if not error:
                 try:
-                    validate_password(password, User(username=username, email=email))
+                    validate_password(password, candidate)
                 except ValidationError as exc:
                     password_error = ' '.join(exc.messages)
             if not error and not password_error:
-                from .email_backend import EmailDeliveryError
                 try:
-                    with transaction.atomic():
-                        user = User.objects.create_user(username=username, email=email, password=password,
-                                                        is_active=False,
-                                                        email_verification_pending=True)
-                        recovery_form.save(user)
-                        if not send_verification(request, user):
-                            raise EmailDeliveryError('Verification email was not sent.')
+                    start_registration(request, username, email, password, recovery_form)
                 except EMAIL_DELIVERY_ERRORS:
                     error = 'The verification email could not be sent. Please try again.'
-                except IntegrityError:
-                    error = 'That username or email is already registered.'
+                except ValidationError as exc:
+                    error = ' '.join(exc.messages)
                 else:
-                    messages.success(request, 'Check your email for the verification link before logging in.', extra_tags='account-created')
+                    messages.success(request, 'Check your email for the verification link to create your account.')
                     return redirect('login')
     return render(request, 'register.html', {'error': error, 'password_error': password_error, 'recovery_form': recovery_form})
 
