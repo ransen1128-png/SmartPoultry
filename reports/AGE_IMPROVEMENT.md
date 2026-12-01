@@ -138,3 +138,23 @@ to 24 months. A confirmed independent test requires a bird-level provenance
 check. The observed overestimation on young birds gives a concrete improvement
 target. Collect documented young-bird and mature-bird leg photos for training or
 calibration, and reserve different birds for the next independent test.
+
+### One-day-old chick regression
+
+The reported case failed when the estimator displayed 7.2 months for a
+one-day-old chick. The age checkpoint supports rooster photos labeled from
+1 to 24 months. A body or spur candidate cannot establish the bird's age.
+
+For the retest, submit the original photo in full and quick mode with both
+dates blank. The result should show no numeric age estimate, including when
+reopened from Saved Estimates. Then submit it with the hatch date and photo
+date one day apart. The result should show one day calculated from the dates,
+with no model estimate or spur detection. The automated regression simulates
+positive detector outputs and a 7.2-month prediction. Retesting the exact
+photo requires the original image.
+
+The local Render-style ONNX workflow also passed all four combinations of
+full or quick mode and unknown or one-day age using
+[a day-old chick photo by Uberprutser](https://commons.wikimedia.org/wiki/File:Portret_of_a_1_day_old_chicken.jpg).
+No model age was displayed or saved. The dated submissions displayed one day
+and saved no spur detections.

@@ -840,6 +840,8 @@ class TransactionRecordTests(TestCase):
 
 
 class RoosterAgeEstimatorTests(TestCase):
+    eligible_dates = {'hatch_date': '2025-01-01', 'photo_date': '2025-11-01'}
+
     def test_missing_age_runtime_does_not_crash_upload(self):
         import builtins
         original_import=builtins.__import__
@@ -849,7 +851,7 @@ class RoosterAgeEstimatorTests(TestCase):
         photo=BytesIO();Image.new('RGB',(256,256),'brown').save(photo,format='JPEG')
         for mode in ('age_only','full'):
             with self.subTest(mode=mode),patch('builtins.__import__',side_effect=missing_runtime):
-                response=self.client.post(reverse('rooster_age_estimator'),{'analysis_mode':mode,'photos':[SimpleUploadedFile('photo.jpg',photo.getvalue(),content_type='image/jpeg')]})
+                response=self.client.post(reverse('rooster_age_estimator'),{**self.eligible_dates,'analysis_mode':mode,'photos':[SimpleUploadedFile('photo.jpg',photo.getvalue(),content_type='image/jpeg')]})
             self.assertEqual(response.status_code,200)
             record=RoosterAgeEstimate.objects.filter(user=self.user).latest('pk')
             self.assertIsNone(record.analysis['age_prediction'])
@@ -894,10 +896,10 @@ class RoosterAgeEstimatorTests(TestCase):
     def test_quick_mode_verifies_subject_and_skips_outline_processing(self, subject):
         from pathlib import Path
         content=(Path(__file__).resolve().parents[2]/'spurs images/4months.jpg').read_bytes()
-        full=self.client.post(reverse('rooster_age_estimator'),{'photos':[SimpleUploadedFile('full.jpg',content,content_type='image/jpeg')]})
+        full=self.client.post(reverse('rooster_age_estimator'),{**self.eligible_dates,'photos':[SimpleUploadedFile('full.jpg',content,content_type='image/jpeg')]})
         full_record=RoosterAgeEstimate.objects.get(pk=full.context['results'][0]['id'])
         with patch('core.poultry_vision.analyze_poultry',side_effect=AssertionError('Outline processing ran')):
-            quick=self.client.post(reverse('rooster_age_estimator'),{'analysis_mode':'age_only','photos':[SimpleUploadedFile('quick.jpg',content,content_type='image/jpeg')]})
+            quick=self.client.post(reverse('rooster_age_estimator'),{**self.eligible_dates,'analysis_mode':'age_only','photos':[SimpleUploadedFile('quick.jpg',content,content_type='image/jpeg')]})
         record=RoosterAgeEstimate.objects.get(pk=quick.context['results'][0]['id'])
         self.assertEqual(record.analysis['age_prediction'],full_record.analysis['age_prediction'])
         self.assertTrue(record.analysis['subject_verification']['accepted'])
@@ -915,6 +917,7 @@ class RoosterAgeEstimatorTests(TestCase):
         original_path = root / 'spur_age/models/spur_age_model.pth'
         original_hash = hashlib.sha256(original_path.read_bytes()).hexdigest()
         response = self.client.post(reverse('rooster_age_estimator'), {
+            **self.eligible_dates,
             'age_model': 'finetuned',
             'photos': [SimpleUploadedFile('arbitrary-name.jpg', (root / 'spurs images/4months.jpg').read_bytes(), content_type='image/jpeg')],
         })
@@ -1008,6 +1011,7 @@ class RoosterAgeEstimatorTests(TestCase):
         with patch('core.chicken_detection.detect_chicken', return_value=output), \
              patch('core.rooster_age_classifier.predict_rooster_age', wraps=predict_rooster_age) as predict:
             response = self.client.post(reverse('rooster_age_estimator'), {
+                **self.eligible_dates,
                 'photos': [SimpleUploadedFile('chicken.jpg', stream.getvalue(), content_type='image/jpeg')],
             })
         result = response.context['results'][0]
@@ -1027,6 +1031,7 @@ class RoosterAgeEstimatorTests(TestCase):
         predictions = []
         for filename in ('1months.jpg', '24months.jpg'):
             response = self.client.post(reverse('rooster_age_estimator'), {
+                **self.eligible_dates,
                 'photos': [SimpleUploadedFile(filename, content, content_type='image/jpeg')],
             })
             self.assertEqual(response.status_code, 200)
@@ -1107,6 +1112,7 @@ class RoosterAgeEstimatorTests(TestCase):
         content = (Path(__file__).resolve().parents[2] / 'spurs images/3monthsss.jpg').read_bytes()
         with patch('core.rooster_age_classifier.model_is_ready', return_value=False):
             response = self.client.post(reverse('rooster_age_estimator'), {
+                **self.eligible_dates,
                 'photos': [SimpleUploadedFile('readable.jpg', content, content_type='image/jpeg')],
             })
         result = response.context['results'][0]
@@ -1118,6 +1124,7 @@ class RoosterAgeEstimatorTests(TestCase):
 
         with patch('core.rooster_age_classifier.predict_rooster_age', return_value=None):
             failed = self.client.post(reverse('rooster_age_estimator'), {
+                **self.eligible_dates,
                 'photos': [SimpleUploadedFile('readable-again.jpg', content, content_type='image/jpeg')],
             })
         self.assertIn('could not generate a prediction', failed.context['results'][0]['spur_observations'])

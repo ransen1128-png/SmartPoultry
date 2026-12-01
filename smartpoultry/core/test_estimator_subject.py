@@ -65,7 +65,8 @@ class EstimatorSubjectTests(TestCase):
         with patch('core.chicken_detection.detect_chicken', return_value=self.detection('detected')), \
              patch('core.poultry_vision.analyze_poultry') as anatomy, \
              patch('core.age_inference.predict_rooster_age', return_value=prediction) as predict:
-            result = self.client.post('/rooster-age-estimator/', {'analysis_mode':'age_only','photos':[self.photo()]})
+            result = self.client.post('/rooster-age-estimator/', {'analysis_mode':'age_only','photos':[self.photo()],
+                'hatch_date':'2025-01-01','photo_date':'2025-11-01'})
         self.assertEqual(result.status_code, 200)
         predict.assert_called_once(); anatomy.assert_not_called()
 
@@ -74,7 +75,8 @@ class EstimatorSubjectTests(TestCase):
         with patch('core.chicken_detection.detect_chicken', return_value=self.detection()), \
              patch('core.poultry_vision.analyze_poultry', return_value=anatomy) as analyze, \
              patch('core.age_inference.predict_rooster_age', return_value={'age_months':12,'test_mae_months':1}) as predict:
-            self.client.post('/rooster-age-estimator/', {'analysis_mode':'age_only','photos':[self.photo()]})
+            self.client.post('/rooster-age-estimator/', {'analysis_mode':'age_only','photos':[self.photo()],
+                'hatch_date':'2025-01-01','photo_date':'2025-11-01'})
         self.assertTrue(analyze.call_args.kwargs['detection_only'])
         predict.assert_called_once()
 
@@ -88,6 +90,63 @@ class EstimatorSubjectTests(TestCase):
         self.assertContains(response, 'Insufficient evidence')
         record.refresh_from_db()
         self.assertEqual(record.estimated_age_range, 'Experimental estimate: 11.0 months')
+
+    def test_chick_and_unknown_age_are_blocked_even_with_positive_detections(self):
+        anatomy = self.anatomy(spurs=[{'xyxy': [40, 40, 90, 60], 'score': .95}])
+        for mode in ('full', 'age_only'):
+            for dates in ({}, {'hatch_date': '2025-01-01', 'photo_date': '2025-01-02'}):
+                with self.subTest(mode=mode, dates=dates), \
+                     patch('core.chicken_detection.detect_chicken', return_value=self.detection('detected')), \
+                     patch('core.poultry_vision.analyze_poultry', return_value=anatomy) as analyze, \
+                     patch('core.age_inference.predict_rooster_age', return_value={'age_months': 7.2}) as predict:
+                    response = self.client.post('/rooster-age-estimator/', {
+                        **dates, 'analysis_mode': mode, 'photos': [self.photo()],
+                    })
+                predict.assert_not_called()
+                row = RoosterAgeEstimate.objects.latest('pk')
+                self.assertIsNone(row.analysis['age_prediction'])
+                self.assertEqual(row.estimated_age_range, 'Age estimate unavailable')
+                self.assertNotContains(response, '7.2 months')
+                self.assertContains(response, 'This model supports roosters aged 1')
+                saved = self.client.get('/rooster-age-estimator/', {'estimate': row.pk})
+                self.assertNotContains(saved, '7.2 months')
+                if dates:
+                    analyze.assert_not_called()
+                    self.assertContains(saved, '1 day on 2025-01-02')
+                    self.assertFalse(row.analysis['anatomy']['spurs'])
+                elif mode == 'full':
+                    self.assertContains(saved, 'Spur candidate')
+
+    def test_legacy_positive_detection_does_not_display_an_unverified_age(self):
+        row = RoosterAgeEstimate.objects.create(
+            user=self.user, photo=self.photo(), photo_name='chick.png',
+            estimated_age_range='Experimental estimate: 7.2 months',
+            spur_observations='Experimental estimate: 7.2 months',
+            analysis={'chicken_detection': self.detection('detected'),
+                      'age_prediction': {'age_months': 7.2, 'test_mae_months': 1}},
+        )
+        response = self.client.get('/rooster-age-estimator/', {'estimate': row.pk})
+        self.assertNotContains(response, '7.2 months')
+        self.assertContains(response, 'Age estimate unavailable')
+        row.refresh_from_db()
+        self.assertEqual(row.analysis['age_prediction']['age_months'], 7.2)
+
+    def test_age_dates_use_calendar_months_and_reject_invalid_order(self):
+        from datetime import date
+        from .estimator_subject import assess_age_range
+
+        today = date(2025, 2, 2)
+        for hatch, capture, expected in (
+            ('2024-01-31', '2024-02-28', 'younger'),
+            ('2024-01-31', '2024-02-29', 'supported'),
+            ('2023-01-31', '2025-01-31', 'supported'),
+            ('2023-01-31', '2025-02-01', 'older'),
+        ):
+            with self.subTest(hatch=hatch, capture=capture):
+                self.assertEqual(assess_age_range(hatch, capture, today)['status'], expected)
+        for hatch, capture in (('2025-02-02', ''), ('2025-02-02', '2025-02-01'), ('2025-02-02', '2025-02-03')):
+            with self.subTest(hatch=hatch, capture=capture), self.assertRaises(ValueError):
+                assess_age_range(hatch, capture, today)
 
     def test_api_spur_requires_completed_assistance_and_a_valid_box(self):
         from .estimator_subject import verify_subject

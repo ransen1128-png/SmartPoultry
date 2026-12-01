@@ -77,6 +77,7 @@
     updateCalibration();
 
     const progress = document.getElementById('estimatorProgress');
+    progress.addEventListener('cancel', event => event.preventDefault());
     let currentForm = null;
     for (const form of document.querySelectorAll('[data-estimator-form]')) {
         form.addEventListener('submit', event => {
@@ -87,13 +88,13 @@
             }
             currentForm = form;
             form.setAttribute('aria-busy', 'true');
-            progress.hidden = false;
+            progress.showModal();
         });
     }
     window.addEventListener('pageshow', () => {
         updateSelection();
         currentForm?.removeAttribute('aria-busy');
         currentForm = null;
-        progress.hidden = true;
+        progress.close();
     });
 })();

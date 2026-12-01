@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/record_pages.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/analysis_workspaces.css' %}?v=20261201">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/record_pages.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/analysis_workspaces.css' %}?v=20261201-2">{% endblock %}
 
 {% block content %}
 <div class="page-heading estimator-heading">
@@ -25,6 +25,8 @@
         </section>
         <section class="estimator-panel estimator-options" aria-labelledby="estimatorOptionsTitle">
             <h2 id="estimatorOptionsTitle">Analysis Options</h2>
+            {% include 'includes/estimator_dates.html' with prefix='upload' hatch=hatch_date_input capture=photo_date_input %}
+            {% if date_error %}<p class="text-danger" role="alert">{{ date_error }}</p>{% endif %}
             <div class="estimator-option"><label for="useCalibration"><input id="useCalibration" class="form-check-input me-2" type="checkbox" aria-controls="calibrationFields" aria-expanded="false">Optional measurement calibration</label><button type="button" class="record-help-button" data-record-help="calibrationHelp" data-help-title="Measurement calibration" aria-label="About measurement calibration"><i class="bi bi-info-circle-fill" aria-hidden="true"></i></button></div>
             <div id="calibrationFields" class="mb-3" hidden>
                 <label class="form-label" for="pixelsPerCm">Known image scale (pixels per centimeter)</label>
@@ -60,10 +62,10 @@
     </div>
     {% if age_model_ready %}
         <div class="alert alert-warning" role="status">
-            The existing age model estimates from each readable upload. Results are experimental;
+            The age model requires a readable photo, chicken or spur evidence, and dates placing the bird in the supported age range. Results are experimental;
             accuracy on unseen chickens is not established. Image quality warnings may affect the estimate.
         </div>
-    {% else %}
+    {% elif age_model_checked %}
         <div class="alert alert-warning" role="status">
             The age model is unavailable. No age estimate can be produced.
         </div>
@@ -73,8 +75,8 @@
 </form>
 <div id="calibrationHelp" hidden>Enter a scale measured from a ruler or calibrated reference in the same plane as the spur. Without a scale, only pixel lengths are reported. Perspective and model errors still affect measurements.</div>
 <div id="combinedHelp" hidden>Sends the photo to Gemini only when needed for missed spur regions. Age uses the local model; length requires a usable spur outline.</div>
-<div id="fullAnalysisHelp" hidden>Runs spur detection, outline analysis and age prediction for a detailed result. Length is reported only when a usable outline is detected.</div>
-<div id="quickAnalysisHelp" hidden>Provides a faster age estimate using the same age model, after verifying a chicken or spur, without outline or length measurement.</div>
+<div id="fullAnalysisHelp" hidden>Runs photo analysis and estimates age when the bird falls within the supported range. Length is reported only when a usable outline is detected.</div>
+<div id="quickAnalysisHelp" hidden>Uses the same age model and eligibility checks without outline or length measurement.</div>
 
 {% if results %}
 <section class="rooster-results" id="latest-results">
@@ -92,6 +94,7 @@
                 <form method="post" action="{% url 'rooster_age_estimator' %}" data-estimator-form>
                     {% csrf_token %}
                     <input type="hidden" name="reanalyze_estimate_id" value="{{ result.id }}">
+                    {% include 'includes/estimator_dates.html' with prefix='saved' hatch=result.age_eligibility.hatch_date|default:'' capture=result.age_eligibility.photo_date|default:'' %}
                     {% if spur_api_available %}
                         <label class="d-block mb-2"><input type="checkbox" name="use_spur_api" checked> Combined analysis: local models + Gemini for missed spur regions. Sends the photo to Gemini only when needed.</label>
                     {% endif %}
@@ -118,10 +121,11 @@
                     <strong>Spur API request failed:</strong> {{ result.api_spur_assistance.message }}
                     {% if result.api_spur_assistance.model %}<br>Model: {{ result.api_spur_assistance.model }}.{% endif %}
                     {% if result.api_spur_assistance.attempts %} Attempts: {{ result.api_spur_assistance.attempts }}.{% endif %}
-                    <p class="mb-0">The age result is retained. This failed request did not establish whether a spur is visible.</p>
+                    <p class="mb-0">This failed request did not establish whether a spur is visible.</p>
                 </div>
             {% endif %}
             {% if not result.subject_verification.accepted %}<p class="alert alert-warning" role="alert">{{ result.subject_verification.message }}</p>{% endif %}
+            {% if result.age_unavailable_message %}<p class="alert alert-warning" role="alert">{{ result.age_unavailable_message }}</p>{% endif %}
             <dl>
                 {% if result.analysis_mode == 'age_only' %}
                 <dt>Analysis:</dt><dd>Quick age estimate. Subject verification is required; spur outlines and length measurements were not run.</dd>
@@ -147,6 +151,9 @@
                 {% endif %}
                 <dt>Estimated age:</dt>
                 <dd class="rooster-age-estimate">{{ result.estimated_age_range }}</dd>
+                {% if result.age_eligibility.hatch_date %}
+                <dt>Age from dates:</dt><dd>{{ result.age_eligibility.age_days }} day{{ result.age_eligibility.age_days|pluralize }} on {{ result.age_eligibility.photo_date }} (hatch date {{ result.age_eligibility.hatch_date }})</dd>
+                {% endif %}
                 <dt>Tested age range:</dt><dd>{{ result.tested_age_range }}</dd>
                 <dt>Image quality:</dt>
                 <dd>{{ result.image_assessment }}</dd>
@@ -222,10 +229,10 @@
                     <h3 class="saved-estimate-age">{{ estimate.display_age }}</h3>
                     <div class="saved-estimate-badges">
                         {% if estimate.leg_detected %}<span class="estimate-badge is-detected"><i class="bi bi-check-lg" aria-hidden="true"></i>Leg detected</span>{% endif %}
-                        {% if estimate.spur_detected %}<span class="estimate-badge is-detected"><i class="bi bi-check-lg" aria-hidden="true"></i>Spur detected</span>{% endif %}
+                        {% if estimate.spur_detected %}<span class="estimate-badge{% if estimate.age_eligibility.status == 'supported' %} is-detected{% endif %}">{% if estimate.age_eligibility.status == 'supported' %}Spur detected{% else %}Spur candidate{% endif %}</span>{% endif %}
                         <span class="estimate-badge {% if estimate.spur_measured %}is-detected{% endif %}"><i class="bi {% if estimate.spur_measured %}bi-check-lg{% else %}bi-dash-circle{% endif %}" aria-hidden="true"></i>{% if estimate.spur_measured %}{% if estimate.measurement_partial %}Partial spur measured{% else %}Spur measured{% endif %}{% else %}Spur not measured{% endif %}</span>
                     </div>
-                    <p>{% if not estimate.subject_verified %}{{ estimate.display_observations }}{% elif estimate.quick_analysis %}Quick age estimate; spur outline and length measurements were not run.{% elif estimate.spur_measured %}Visible spur length estimated from the photo.{% else %}Spur length was not measured.{% endif %}{% if estimate.subject_verified %} Model prediction; age accuracy on unseen chickens is not established.{% endif %}</p>
+                    <p>{% if not estimate.age_generated %}{{ estimate.display_observations }}{% elif estimate.quick_analysis %}Quick age estimate. Spur outline and length measurements were skipped.{% elif estimate.spur_measured %}Visible spur length estimated from the photo.{% else %}Spur length was not measured.{% endif %}</p>
                 </div>
                 <div class="saved-estimate-date"><i class="bi bi-calendar3" aria-hidden="true"></i><time datetime="{{ estimate.created_at|date:'c' }}">{{ estimate.created_at|date:"M d, Y h:i A" }}</time></div>
                 <a class="btn btn-outline-primary btn-sm saved-estimate-details" href="?estimate={{ estimate.pk }}{% if saved_estimates.has_previous %}&amp;page={{ saved_estimates.number }}{% endif %}#latest-results" aria-label="View Details for {{ estimate.photo_name|default:'saved estimate' }}">View Details <i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></a>
@@ -242,14 +249,16 @@
         </nav>
     {% endif %}
 </section>
-<div id="estimatorProgress" class="alert alert-info position-fixed bottom-0 end-0 m-3 shadow" style="z-index:1060" role="status" hidden>
-    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Analyzing the photo. Please wait.
-</div>
+<dialog id="estimatorProgress" class="estimator-progress" aria-labelledby="estimatorProgressTitle" aria-describedby="estimatorProgressDetail">
+    <span class="estimator-progress-spinner" aria-hidden="true"></span>
+    <h2 id="estimatorProgressTitle">Analyzing chicken age…</h2>
+    <p id="estimatorProgressDetail">Please wait while we process your photo.</p>
+</dialog>
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/record_help.js' %}?v=1"></script>
-<script src="{% static 'js/estimator_upload.js' %}?v=5"></script>
+<script src="{% static 'js/estimator_upload.js' %}?v=6"></script>
 {{ results|json_script:"poultry-analysis-results" }}
 <script>
     document.addEventListener('DOMContentLoaded', function () {

@@ -50,7 +50,7 @@ class MeasurementReviewTests(TestCase):
         # The error must appear above the collapsed "Model details and limitations" section.
         self.assertLess(html.index('Spur API request failed:'),html.index('<details class="rooster-model-details"'))
         self.assertContains(response,'Gemini HTTP 403: API key is not permitted.')
-        self.assertContains(response,'The age result is retained.')
+        self.assertContains(response,'This failed request did not establish whether a spur is visible.')
 
     def test_review_preserves_models_age_and_photo_and_keeps_an_audit_history(self):
         self.assertEqual(self.client.post(self.url,self.data).status_code,302)

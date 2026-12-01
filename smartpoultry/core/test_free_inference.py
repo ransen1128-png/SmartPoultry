@@ -36,6 +36,8 @@ class FreeGeometryTests(UnitTestCase):
 
 
 class FreeHostedEstimatorTests(TestCase):
+    eligible_dates = {'hatch_date': '2025-01-01', 'photo_date': '2026-02-01'}
+
     def test_document_image_is_rejected_by_real_detectors_in_both_modes(self):
         from PIL import ImageDraw
         image = Image.new('RGB', (600, 800), 'white')
@@ -68,7 +70,7 @@ class FreeHostedEstimatorTests(TestCase):
             return real_import(name,*args,**kwargs)
         content=(Path(__file__).parent/'testdata/full_chicken.jpg').read_bytes()
         with patch('builtins.__import__',side_effect=reject_heavy),patch('core.vision_deployment.memory_limit_mb',return_value=512):
-            response=self.client.post(reverse('rooster_age_estimator'),{'analysis_mode':'full','photos':[SimpleUploadedFile('arbitrary-name.jpg',content,content_type='image/jpeg')]})
+            response=self.client.post(reverse('rooster_age_estimator'),{**self.eligible_dates,'analysis_mode':'full','photos':[SimpleUploadedFile('arbitrary-name.jpg',content,content_type='image/jpeg')]})
         self.assertEqual(response.status_code,200)
         row=RoosterAgeEstimate.objects.get(user=self.user)
         self.assertEqual(row.analysis['age_prediction']['age_months'],13.1)
@@ -81,7 +83,7 @@ class FreeHostedEstimatorTests(TestCase):
     def test_quick_mode_verifies_body_without_running_anatomy(self):
         content=(Path(__file__).parent/'testdata/full_chicken.jpg').read_bytes()
         with patch.object(free,'detect_chicken',wraps=free.detect_chicken),patch.object(free,'analyze_anatomy',side_effect=AssertionError('Anatomy ran')),patch('core.spur_api_assistance.locate_spurs',side_effect=AssertionError('API ran in quick mode')):
-            response=self.client.post(reverse('rooster_age_estimator'),{'analysis_mode':'age_only','use_spur_api':'on','photos':[SimpleUploadedFile('image.jpg',content,content_type='image/jpeg')]})
+            response=self.client.post(reverse('rooster_age_estimator'),{**self.eligible_dates,'analysis_mode':'age_only','use_spur_api':'on','photos':[SimpleUploadedFile('image.jpg',content,content_type='image/jpeg')]})
         self.assertEqual(response.status_code,200)
         row=RoosterAgeEstimate.objects.get(user=self.user)
         self.assertEqual(row.analysis['age_prediction']['age_months'],13.1)
@@ -90,7 +92,7 @@ class FreeHostedEstimatorTests(TestCase):
     def test_full_chicken_preserves_desktop_body_detection(self):
         content=(Path(__file__).parent/'testdata/full_chicken.jpg').read_bytes()
         with patch('core.spur_api_assistance.locate_spurs',side_effect=AssertionError('API ran without opt-in')):
-            response=self.client.post(reverse('rooster_age_estimator'),{'analysis_mode':'full','photos':[SimpleUploadedFile('arbitrary-name.jpg',content,content_type='image/jpeg')]})
+            response=self.client.post(reverse('rooster_age_estimator'),{**self.eligible_dates,'analysis_mode':'full','photos':[SimpleUploadedFile('arbitrary-name.jpg',content,content_type='image/jpeg')]})
         self.assertEqual(response.status_code,200)
         row=RoosterAgeEstimate.objects.get(user=self.user)
         body=row.analysis['chicken_detection']
@@ -106,7 +108,7 @@ class FreeHostedEstimatorTests(TestCase):
         content=(Path(__file__).parent/'testdata/full_chicken.jpg').read_bytes()
         api={'status':'completed','boxes':[[161.1,204.6,183.9,224.4]],'model_version':'recorded-model'}
         with patch('core.vision_api.is_configured',return_value=True),patch('core.spur_cache.prediction',return_value=api) as call:
-            response=self.client.post(reverse('rooster_age_estimator'),{'analysis_mode':'full','use_spur_api':'on','photos':[SimpleUploadedFile('arbitrary-name.jpg',content,content_type='image/jpeg')]})
+            response=self.client.post(reverse('rooster_age_estimator'),{**self.eligible_dates,'analysis_mode':'full','use_spur_api':'on','photos':[SimpleUploadedFile('arbitrary-name.jpg',content,content_type='image/jpeg')]})
         self.assertEqual(response.status_code,200)
         call.assert_called_once()
         row=RoosterAgeEstimate.objects.get(user=self.user)

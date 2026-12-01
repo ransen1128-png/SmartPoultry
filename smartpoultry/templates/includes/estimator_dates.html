@@ -1,0 +1,14 @@
+<fieldset class="mb-3">
+    <legend class="fs-6">Dates for age estimation</legend>
+    <p class="small text-muted mb-2" id="{{ prefix }}DateHelp">Enter both dates for one photo. If either date is unknown, leave both blank to analyze the photo without estimating age.</p>
+    <div class="row g-2">
+        <div class="col-sm-6">
+            <label class="form-label" for="{{ prefix }}HatchDate">Hatch date</label>
+            <input class="form-control" type="date" id="{{ prefix }}HatchDate" name="hatch_date" value="{{ hatch }}" max="{{ today|date:'Y-m-d' }}" aria-describedby="{{ prefix }}DateHelp">
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="{{ prefix }}PhotoDate">Date the photo was taken</label>
+            <input class="form-control" type="date" id="{{ prefix }}PhotoDate" name="photo_date" value="{{ capture }}" max="{{ today|date:'Y-m-d' }}" aria-describedby="{{ prefix }}DateHelp">
+        </div>
+    </div>
+</fieldset>

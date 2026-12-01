@@ -76,6 +76,10 @@ class RoosterAgeBrowserCase(FeedInventoryBrowserCase):
                 spur_observations='Synthetic saved analysis for browser testing.',
                 analysis={
                     'analysis_mode': 'full', 'age_prediction_status': 'experimental',
+                    'age_prediction': {'age_months': float((age_display or self.age_display).split()[-2]),
+                                       'test_mae_months': 1.0},
+                    'age_eligibility': {'status': 'supported', 'hatch_date': '2025-01-01',
+                                        'photo_date': '2025-09-15', 'age_days': 257},
                     'anatomy': anatomy,
                 },
             )
