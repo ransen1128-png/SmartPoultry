@@ -1,46 +1,21 @@
-"""Verify that the live registration form rejects duplicate recovery answers."""
-
-import unittest
-from uuid import uuid4
-
-
-try:
-    from tools.automation_browser import expect, launch_browser, live_base_url
-except ModuleNotFoundError:
-    from automation_browser import expect, launch_browser, live_base_url
-
-
-REGISTER_URL = f'{live_base_url()}/register/'
-DUPLICATE_ANSWER_MESSAGE = 'Use a different answer for each question.'
-
-
-class LiveRegistrationTests(unittest.TestCase):
-    def test_case_030_duplicate_recovery_answers(self):
-        """CASE-030 | Registration failed & duplicate recovery answer error shown."""
-        username = f'case-030-{uuid4().hex}'
-
-        browser = launch_browser()
-        try:
-            page = browser.new_page(locale='en-US')
-            page.goto(REGISTER_URL, timeout=90_000, wait_until='domcontentloaded')
-            page.get_by_label('Username', exact=True).fill(username)
-            page.get_by_label('Email', exact=True).fill(f'{username}@example.invalid')
-            page.get_by_label('Password', exact=True).fill('Synthetic!031Password')
-            confirmation = page.get_by_label('Confirm Password', exact=True)
-            confirmation.fill('Synthetic!031Password')
-            for number in (1, 2):
-                page.get_by_label(f'Recovery Question {number}', exact=True).select_option(index=number - 1)
-                page.get_by_label(f'Answer {number}', exact=True).fill('Synthetic cedar answer')
-
-            page.get_by_role('button', name='Register', exact=True).click()
-
-            error = page.get_by_text(DUPLICATE_ANSWER_MESSAGE, exact=True).filter(visible=True)
-            expect(error.first).to_be_visible()
-            expect(page).to_have_url(REGISTER_URL)
-            print(f'Actual result: {DUPLICATE_ANSWER_MESSAGE}')
-        finally:
-            browser.close()
-
+"""Verify registration duplicate recovery answers with isolated test mail."""
+import sys
 
 if __name__ == '__main__':
-    unittest.main(verbosity=2)
+    from run_automation import main
+
+    raise SystemExit(main(['30', *sys.argv[1:]]))
+
+from tools.automation_browser import expect
+from tools.registration_browser import RegistrationBrowserCase
+
+
+class RegistrationCase030(RegistrationBrowserCase):
+    email = 'registration-case-030@gmail.com'
+
+    def test_case_030_duplicate_recovery_answers(self):
+        self.open_account_form()
+        self.fill_account_fields()
+        self.page.get_by_label('Answer 2', exact=True).fill('Synthetic cedar answer')
+        self.page.get_by_role('button', name='Create account', exact=True).click()
+        expect(self.page.get_by_text('Use a different answer for each question.', exact=True)).to_be_visible()

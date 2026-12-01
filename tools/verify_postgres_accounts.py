@@ -1,6 +1,7 @@
 """Verify real PostgreSQL registration/login with a rolled-back temporary account."""
 import json
 import os
+import re
 import secrets
 import sys
 from io import StringIO
@@ -14,6 +15,7 @@ django.setup()
 from django.contrib.auth import get_user_model
 from django.conf import settings
 from django.core.management import call_command
+from django.core import mail
 from django.db import connection, transaction
 from django.test import Client, override_settings
 from django.urls import reverse
@@ -53,13 +55,24 @@ def main():
             print(json.dumps(differences[:15], indent=2))
             raise AssertionError('Record contents differ from the original backup')
     token = secrets.token_hex(6)
-    with transaction.atomic(), override_settings(ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1']):
+    with transaction.atomic(), override_settings(ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
+                                                EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'):
         client = Client()
-        username, password = 'migration-check-' + token, secrets.token_urlsafe(30)
-        email = token + '@example.invalid'
-        response = client.post(reverse('register'), {'username': username, 'email': email,
-                               'password': password, 'password2': password})
-        assert response.status_code == 302 and response.url == reverse('login')
+        username, password = 'migration-check-' + token, 'Strong!8-' + secrets.token_urlsafe(30)
+        email = f'migration-check-{token}@gmail.com'
+        response = client.post(reverse('register'), {'email': email})
+        assert response.status_code == 302 and response.url == reverse('register_code')
+        code = re.search(r'\b[0-9]{6}\b', mail.outbox[-1].body)[0]
+        response = client.post(reverse('register_code'), {'code': code})
+        assert response.status_code == 302 and response.url == reverse('register_complete')
+        assert not User.objects.filter(email=email).exists()
+        response = client.post(reverse('register_complete'), {
+            'username': username, 'first_name': 'Database', 'last_name': 'Check',
+            'password': password, 'password2': password,
+            'question_one': 'school_trip', 'answer_one': 'Synthetic cedar answer',
+            'question_two': 'stuffed_toy', 'answer_two': 'Synthetic maple answer',
+        })
+        assert response.status_code == 302 and response.url == reverse('register_done')
         assert '_auth_user_id' not in client.session
         assert User.objects.get(username=username).check_password(password)
         login = client.post(reverse('login'), {'email': email, 'password': password})
@@ -68,7 +81,7 @@ def main():
         transaction.set_rollback(True)
     assert User.objects.count() == before
     report = {'engine': connection.vendor, 'accounts_preserved': before,
-              'registration_redirects_to_login': True, 'login_succeeded': True,
+              'registration_requires_email_verification': True, 'login_succeeded': True,
               'all_exported_record_contents_match_original_backup': bool(backups),
               'comparison_excludes': ['accounts.userprofile.last_login (normal sign-in activity)'],
               'temporary_account_rolled_back': True}

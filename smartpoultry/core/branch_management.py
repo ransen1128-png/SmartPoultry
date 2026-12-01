@@ -86,21 +86,32 @@ class BranchForm(forms.Form):
         return data
 
 
-def branch_context(request, farm, *, bound_form=None, edited_branch=None, query=None):
+def branch_context(request, farm, *, bound_form=None, edited_branch=None, query=None, status=None):
     query = (request.GET.get('q', '') if query is None else query).strip()[:200]
+    status = request.GET.get('status', '') if status is None else status
+    status = status if status in dict(Branch.STATUS_CHOICES) else ''
     all_branches = farm.branches.all() if farm else Branch.objects.none()
     has_branches = all_branches.exists()
     if not has_branches:
-        query = ''
+        query = status = ''
     match = Q(name__icontains=query) | Q(address__icontains=query)
     for field in ADDRESS_FIELDS:
         match |= Q(**{f'{field}__icontains': query})
-    branches = list(all_branches.filter(match).order_by('created_at', 'pk'))
+    filtered = all_branches.filter(match)
+    if status:
+        filtered = filtered.filter(status=status)
+    branches = list(filtered.order_by('created_at', 'pk'))
+    locations = list(all_branches.values_list('province', 'city')) if farm else []
+    if farm:
+        locations.append((farm.province, farm.city))
     for branch in branches:
         branch.edit_form = bound_form if edited_branch and branch.pk == edited_branch.pk else BranchForm(farm=farm, branch=branch)
     return {'farm': farm, 'branches': branches, 'has_branches': has_branches, 'farm_date_limit': timezone.localdate(),
-        'show_farm': bool(farm and (not query or query.casefold() in farm.name.casefold() or query.casefold() in farm.display_address.casefold())),
-        'query': query, 'branch_form': bound_form if bound_form and not edited_branch else BranchForm(farm=farm),
+        'show_farm': bool(farm and (not status or farm.status == status)
+                          and (not query or query.casefold() in farm.name.casefold() or query.casefold() in farm.display_address.casefold())),
+        'query': query, 'status_filter': status, 'branch_form': bound_form if bound_form and not edited_branch else BranchForm(farm=farm),
+        'known_provinces': sorted({province for province, _ in locations if province}, key=str.casefold),
+        'known_cities': sorted({city for _, city in locations if city}, key=str.casefold),
         'open_branch_modal': f'editBranch{edited_branch.pk}' if bound_form and edited_branch else 'addBranchModal' if bound_form else ''}
 
 
@@ -109,7 +120,7 @@ def branch_page(request, farm):
     if request.method != 'POST':
         context = branch_context(request, farm)
         if json_request:
-            return JsonResponse({'has_branches': context['has_branches'], 'query': context['query'],
+            return JsonResponse({'has_branches': context['has_branches'], 'query': context['query'], 'status_filter': context['status_filter'],
                 'html': render_to_string('includes/farm_branch_list.html', context, request=request)})
         return render(request, 'farm_branches.html', context)
 
@@ -166,8 +177,8 @@ def branch_page(request, farm):
 
         if json_request:
             query = '' if not branch_id else request.POST.get('q', '')
-            context = branch_context(request, farm, query=query)
-            return JsonResponse({'message': message, 'query': context['query'], 'has_branches': context['has_branches'],
+            context = branch_context(request, farm, query=query, status=request.POST.get('status_filter', ''))
+            return JsonResponse({'message': message, 'query': context['query'], 'status_filter': context['status_filter'], 'has_branches': context['has_branches'],
                 'html': render_to_string('includes/farm_branch_list.html', context, request=request)})
         messages.success(request, message)
         return redirect('farm_branches')

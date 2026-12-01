@@ -1,5 +1,4 @@
 """Confirm possession of the email used to register a new account."""
-from datetime import timedelta
 from smtplib import SMTPException
 from uuid import uuid4
 
@@ -7,7 +6,6 @@ from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.contrib.auth.hashers import make_password
 from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -52,25 +50,6 @@ def send_verification(request, registration):
 
 
 EMAIL_DELIVERY_ERRORS = (EmailDeliveryError, ImproperlyConfigured, SMTPException, OSError)
-
-
-def start_registration(request, username, email, password, recovery_form):
-    now = timezone.now()
-    cooldown = 'registration-start:' + salted_hmac(SALT, email).hexdigest()
-    if not cache.add(cooldown, True, timeout=60):
-        raise ValidationError('A verification email was requested recently. Wait a minute before trying again.')
-    try:
-        PendingRegistration.objects.filter(expires_at__lte=now).delete()
-        with transaction.atomic():
-            registration = PendingRegistration.objects.create(
-                username=username, email=email, password_hash=make_password(password),
-                expires_at=now + timedelta(days=7), **recovery_form.hashed_details(),
-            )
-            if not send_verification(request, registration):
-                raise EmailDeliveryError('Verification email was not sent.')
-    except Exception:
-        cache.delete(cooldown)
-        raise
 
 
 def _complete_registration(registrations):

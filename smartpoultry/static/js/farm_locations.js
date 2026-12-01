@@ -6,15 +6,6 @@
     const selected = document.getElementById('selectedFarmLocation');
     const selectedKey = selected ? JSON.parse(selected.textContent) : null;
 
-    if (suggestion && form) {
-        suggestion.disabled = false;
-        suggestion.addEventListener('change', () => {
-            const match = suggestion.selectedOptions[0];
-            form.elements.latitude.value = match.dataset.latitude;
-            form.elements.longitude.value = match.dataset.longitude;
-            form.elements.longitude.dispatchEvent(new Event('change'));
-        });
-    }
     if (!window.L) return;
 
     function attribution() {
@@ -44,8 +35,8 @@
         const address = document.createElement('div');
         address.textContent = pin.address || 'No saved address';
         const details = document.createElement('a');
-        details.href = pin.details;
-        details.textContent = 'View Details';
+        details.href = pin.review || pin.details;
+        details.textContent = pin.review ? 'Review suggested pin' : 'View Details';
         card.append(name, address, details);
         return card;
     }
@@ -61,7 +52,7 @@
             tileFailed = false;
         }).on('tileerror', () => {
             tileFailed = true;
-            status.textContent = 'Some map tiles are unavailable. You can still use the location list and enter coordinates.';
+            status.textContent = 'Some map tiles are unavailable. You can still open the saved address in Google Maps.';
             status.hidden = false;
         }).on('load', () => { status.hidden = !tileFailed; }).addTo(map);
     } else {
@@ -73,7 +64,7 @@
     for (const pin of pins) {
         if (pin.key === selectedKey) continue;
         const marker = L.marker([Number(pin.latitude), Number(pin.longitude)], {
-            icon: markerIcon(), title: pin.name,
+            icon: markerIcon(Boolean(pin.review)), title: pin.name,
         }).addTo(map).bindPopup(popup(pin));
         marker.getElement()?.setAttribute('aria-label', pin.name);
         markers.set(pin.key, marker);
@@ -96,6 +87,7 @@
 
     const latitude = form.elements.latitude;
     const longitude = form.elements.longitude;
+    const confirm = form.querySelector('[type="submit"]');
     let draft;
     function moveDraft(point) {
         if (!draft) {
@@ -110,18 +102,24 @@
         const wrapped = map.wrapLatLng(point);
         latitude.value = wrapped.lat.toFixed(6);
         longitude.value = wrapped.lng.toFixed(6);
+        confirm.disabled = false;
         moveDraft(wrapped);
     }
 
-    function readPosition() {
-        if (latitude.value === '' || longitude.value === '' || !latitude.validity.valid || !longitude.validity.valid) return;
-        const point = [latitude.valueAsNumber, longitude.valueAsNumber];
-        moveDraft(point);
+    function focusPosition(lat, lng) {
+        if (lat === '' || lng === '' || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return;
+        const point = L.latLng(Number(lat), Number(lng));
+        writePosition(point);
         map.setView(point, Math.max(14, map.getZoom()));
     }
 
     map.on('click', event => writePosition(event.latlng));
-    latitude.addEventListener('change', readPosition);
-    longitude.addEventListener('change', readPosition);
-    readPosition();
+    if (suggestion) {
+        suggestion.disabled = false;
+        suggestion.addEventListener('change', () => {
+            const match = suggestion.selectedOptions[0];
+            focusPosition(match.dataset.latitude, match.dataset.longitude);
+        });
+    }
+    focusPosition(latitude.value, longitude.value);
 })();

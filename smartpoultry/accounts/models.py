@@ -103,6 +103,17 @@ class PendingRegistration(models.Model):
     expires_at = models.DateTimeField(db_index=True)
 
 
+class RegistrationCode(models.Model):
+    email = models.EmailField(unique=True)
+    nonce = models.UUIDField(default=uuid4, unique=True)
+    code_hash = models.CharField(max_length=64, blank=True)
+    sent_at = models.DateTimeField(db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    time_window_started_at = models.DateTimeField()
+    sends_in_window = models.PositiveSmallIntegerField(default=0)
+
+
 class UserRole(models.Model):
     """Custom user roles for permission management."""
     PERMISSIONS = [

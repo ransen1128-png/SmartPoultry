@@ -1,16 +1,16 @@
 from datetime import timedelta
 from unittest.mock import patch
-from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.core import mail
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import RegistrationCode
 from .models import AccountRecovery, PasswordResetRequest
 from .recovery_questions import RecoverySetupForm
+from .registration import SESSION_KEY
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='test@example.com')
@@ -35,21 +35,27 @@ class RecoveryQuestionTests(TestCase):
         return self.client.post(reverse('recovery_questions'), {'answer_one': one, 'answer_two': two}, follow=True)
 
     def test_registration_requires_recovery_and_stores_hashes(self):
-        details = {**self.details, 'username': 'new-owner', 'email': 'new@example.com'}
-        response = self.client.post(reverse('register'), details, follow=True)
-        self.assertContains(response, 'Check your email')
+        details = {**self.details, 'username': 'new-owner', 'first_name': 'New', 'last_name': 'Owner'}
+        self.verify_new_email()
+        response = self.client.post(reverse('register_complete'), details, follow=True)
+        self.assertContains(response, 'Account created')
         self.assertNotIn('_auth_user_id', self.client.session)
-        self.assertFalse(AccountRecovery.objects.filter(user__username='new-owner').exists())
-        path = urlsplit(mail.outbox[0].body.split()[-1]).path
-        self.assertRedirects(self.client.post(path), reverse('login'))
         profile = AccountRecovery.objects.get(user__username='new-owner')
         self.assertNotEqual(profile.answer_one_hash, details['answer_one'])
         self.assertNotIn(details['answer_one'], profile.answer_one_hash)
         self.assertNotIn('new@example.com', self.client.session.get('recovery_challenge', {}))
 
+    def verify_new_email(self):
+        now = timezone.now()
+        verified = RegistrationCode.objects.create(email='new-recovery@gmail.com', sent_at=now, time_window_started_at=now, verified_at=now)
+        session = self.client.session
+        session[SESSION_KEY] = str(verified.nonce)
+        session.save()
+
     def test_registration_missing_answers_cannot_create_account(self):
-        details = {**self.details, 'username': 'incomplete', 'email': 'incomplete@example.com', 'answer_two': ''}
-        self.assertContains(self.client.post(reverse('register'), details), 'Complete both recovery questions')
+        self.verify_new_email()
+        details = {**self.details, 'username': 'incomplete', 'first_name': 'New', 'last_name': 'Owner', 'answer_two': ''}
+        self.assertContains(self.client.post(reverse('register_complete'), details), 'This field is required.')
         self.assertFalse(get_user_model().objects.filter(username='incomplete').exists())
 
     def test_questions_and_answers_must_be_distinct(self):
@@ -57,9 +63,10 @@ class RecoveryQuestionTests(TestCase):
             self.assertFalse(RecoverySetupForm({**self.details, **changed}).is_valid())
 
     def test_registration_rejects_duplicate_questions_without_javascript(self):
+        self.verify_new_email()
         details = {**self.details, 'username': 'duplicate-question-owner',
-                   'email': 'duplicate-question@example.com', 'question_two': self.details['question_one']}
-        response = self.client.post(reverse('register'), details)
+                   'first_name': 'New', 'last_name': 'Owner', 'question_two': self.details['question_one']}
+        response = self.client.post(reverse('register_complete'), details)
         self.assertContains(response, 'Choose two different recovery questions.')
         self.assertFalse(get_user_model().objects.filter(username=details['username']).exists())
 

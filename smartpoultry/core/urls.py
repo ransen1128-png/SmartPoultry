@@ -17,6 +17,7 @@ from . import recovery_questions
 from . import health_records
 from . import farm_locations
 from .email_verification import resend_registration, verify_email_change, verify_registration
+from . import registration
 
 urlpatterns = [
     path('revenue/<int:sale_id>/receipt/',business_views.sales_receipt,name='sales_receipt'),
@@ -32,7 +33,11 @@ urlpatterns = [
     path('forgot-password/sent/', ResetRequestDoneView.as_view(), name='password_reset_done'),
     path('reset-password/<uidb64>/<token>/', ConfirmPasswordResetView.as_view(), name='password_reset_confirm'),
     path('reset-password/complete/', PasswordResetCompleteView.as_view(template_name='password_reset_complete.html'), name='password_reset_complete'),
-    path('register/', views.register, name='register'),
+    path('register/', registration.start, name='register'),
+    path('register/code/', registration.verify, name='register_code'),
+    path('register/code/resend/', registration.resend, name='register_resend_code'),
+    path('register/complete/', registration.complete, name='register_complete'),
+    path('register/done/', registration.done, name='register_done'),
     path('register/resend-verification/', resend_registration, name='resend_registration'),
     path('register/verify/<str:token>/', verify_registration, name='verify_registration'),
     path('profile/verify-email/<str:token>/', verify_email_change, name='verify_email_change'),

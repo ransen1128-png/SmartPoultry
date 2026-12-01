@@ -8,6 +8,7 @@ from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -109,6 +110,66 @@ def place_words(value):
     return tuple(word for word in words if word not in PLACE_NOISE) or tuple(words)
 
 
+def public_place_results(place):
+    # Send public locality names only. Cache results shared across farm owners.
+    key = 'farm-public-place:' + hashlib.sha256(place.encode()).hexdigest()
+    matches = cache.get(key)
+    if matches is not None:
+        return matches
+    try:
+        response = requests.get(
+            'https://geocoding-api.open-meteo.com/v1/search',
+            params={'name': place, 'countryCode': 'PH', 'count': 20},
+            timeout=(2, 3), allow_redirects=False,
+        )
+        response.raise_for_status()
+        data = response.json() if response.status_code == 200 else None
+    except (requests.RequestException, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get('results', []), list):
+        return None
+    matches = data.get('results', [])
+    cache.set(key, matches, 86400)
+    return matches
+
+
+def public_place_lookup(record):
+    city = place_words(record.city)
+    province = place_words(record.province)
+    if not (city and province):
+        return {'status': 'needs_address_components', 'matches': []}
+    unavailable = False
+    for place in dict.fromkeys((place_words(record.barangay), city)):
+        if not place:
+            continue
+        results = public_place_results(' '.join(place))
+        if results is None:
+            unavailable = True
+            continue
+        matches = []
+        for result in results:
+            if not isinstance(result, dict) or result.get('country_code') != 'PH':
+                continue
+            name = str(result.get('name') or '')
+            areas = {place_words(str(result.get(f'admin{index}') or '')) for index in range(1, 5)}
+            if place_words(name) != place or province not in areas or (place != city and city not in areas):
+                continue
+            try:
+                pin = PinForm({field: Decimal(str(result[field])).quantize(Decimal('.000001'))
+                               for field in ('latitude', 'longitude')})
+            except (KeyError, InvalidOperation):
+                continue
+            if pin.is_valid():
+                label = ', '.join(dict.fromkeys((name, record.city, record.province, 'Philippines')))
+                matches.append({
+                    **{field: str(value) for field, value in pin.cleaned_data.items()},
+                    'label': label[:512], 'address_type': 'locality',
+                })
+        if matches:
+            return {'status': 'suggested', 'matches': matches[:5], 'source': 'public_places'}
+    return {'status': 'unavailable' if unavailable else 'no_match', 'matches': []}
+
+
 def exact_match(record, result):
     """Auto-confirm only a uniquely matched, named property with the saved address."""
     if result.get('status') != 'suggested' or len(result.get('matches', [])) != 1:
@@ -134,12 +195,16 @@ def stored_suggestions(record):
     return cached if cached.get('address_key') == address_key(record) else {}
 
 
-def refresh_suggestions(record):
+def refresh_suggestions(record, *, retry=False):
     current = stored_suggestions(record)
-    if confirmed(record) or current.get('status') in {'suggested', 'no_match', 'missing_address'}:
+    if confirmed(record) or current.get('status') == 'suggested' or (
+        not retry and current.get('status') in {'no_match', 'missing_address'}
+    ):
         return
     key = address_key(record)
     result = geocode(lookup_address(record))
+    if settings.FARM_PUBLIC_PLACE_LOOKUP and result['status'] in {'unavailable', 'no_match'}:
+        result = public_place_lookup(record)
     # Fetch remotely outside the transaction. Discard the response if the
     # address or confirmation changed while the provider was working.
     with transaction.atomic():
@@ -160,22 +225,28 @@ def refresh_suggestions(record):
 
 
 def lookup_after_save(record):
-    if settings.FARM_GEOCODER_URL and lookup_address(record):
+    if lookup_address(record) and (settings.FARM_GEOCODER_URL or settings.FARM_PUBLIC_PLACE_LOOKUP):
         transaction.on_commit(lambda: refresh_suggestions(record), robust=True)
 
 
 def location_entry(record, kind):
     key = f'{kind}-{record.pk}'
     is_confirmed = confirmed(record)
+    suggestions = stored_suggestions(record)
+    match = next(iter(suggestions.get('matches', [])), None)
+    address = lookup_address(record)
     details = f"{reverse('farm_branches')}?{urlencode({'location': key})}#location-{key}"
     return {
-        'key': key, 'name': record.name, 'address': lookup_address(record),
+        'key': key, 'name': record.name, 'address': address,
         'kind': 'Main farm' if kind == 'farm' else 'Branch',
         'details': details, 'action': reverse('update_farm_location', args=[kind, record.pk]),
+        'review': f'?edit={key}#pin-editor',
+        'google_maps': f'https://www.google.com/maps/search/?{urlencode({"api": 1, "query": address})}' if address else '',
+        'match': match,
         'confirmed': is_confirmed, 'needs_review': record.latitude is not None and not is_confirmed,
         'address_changed': record.confirmed_location_address != address_key(record),
         'latitude': record.latitude, 'longitude': record.longitude,
-        'address_key': address_key(record), 'lookup': stored_suggestions(record),
+        'address_key': address_key(record), 'lookup': suggestions,
     }
 
 
@@ -188,14 +259,22 @@ def locations_page(request):
         entries = [location_entry(farm, 'farm')]
         entries.extend(location_entry(branch, 'branch') for branch in farm.branches.all())
     selected = next((entry for entry in entries if entry['key'] == request.GET.get('edit')), None)
-    pins = [{field: entry[field] for field in ('key', 'name', 'address', 'details', 'latitude', 'longitude')}
-            for entry in entries if entry['confirmed']]
+    pins = []
+    for entry in entries:
+        if not entry['confirmed'] and not entry['match']:
+            continue
+        pin = {field: entry[field] for field in ('key', 'name', 'address', 'details', 'latitude', 'longitude')}
+        if not entry['confirmed']:
+            pin.update(latitude=entry['match']['latitude'], longitude=entry['match']['longitude'],
+                       review=entry['review'])
+        pins.append(pin)
     return render(request, 'farm_locations.html', {
         'entries': entries, 'selected': selected, 'pins': pins,
         'tile_url': settings.FARM_MAP_TILE_URL,
         'tile_attribution': settings.FARM_MAP_TILE_ATTRIBUTION,
         'tile_attribution_url': settings.FARM_MAP_TILE_ATTRIBUTION_URL,
         'geocoder_attribution': settings.FARM_GEOCODER_ATTRIBUTION,
+        'public_place_attribution': any(entry['lookup'].get('source') == 'public_places' for entry in entries),
     })
 
 
@@ -218,7 +297,7 @@ def update_location(request, kind, pk):
     edit_url = f"{reverse('farm_locations')}?edit={kind}-{pk}#pin-editor"
     action = request.POST.get('action')
     if action == 'locate':
-        refresh_suggestions(record)
+        refresh_suggestions(record, retry=True)
         record.refresh_from_db()
         if confirmed(record):
             messages.success(request, f'Location found and saved for {record.name}. Use Move Pin if it needs adjusting.')
@@ -229,7 +308,7 @@ def update_location(request, kind, pk):
 
     form = PinForm(request.POST)
     if not form.is_valid():
-        messages.error(request, 'Enter valid latitude (−90 to 90) and longitude (−180 to 180), with up to six decimal places.')
+        messages.error(request, 'Place the pin on the map before confirming the location.')
         return redirect(edit_url)
 
     with transaction.atomic():

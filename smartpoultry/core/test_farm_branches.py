@@ -42,7 +42,7 @@ class FarmBranchesTests(TestCase):
         self.assertNotContains(response,'>Location</')
         self.assertNotContains(response,'name="location"')
         self.assertContains(response,'data-farm-information')
-        self.assertContains(response,'id="farmBranchesTitle">Farm Information</h5>')
+        self.assertContains(response,'id="farmBranchesTitle">Farm Information</h2>')
         self.assertNotContains(response,'<table')
         self.assertFalse(Branch.objects.exists())
 
@@ -64,6 +64,16 @@ class FarmBranchesTests(TestCase):
         response = self.post(address='', city='Cebu City', province='Cebu', barangay='Lahug', sitio='Upper Hill')
         self.assertEqual(response.status_code, 200)
         self.assertContains(self.client.get(self.url, {'q': 'Upper Hill'}), 'Upper Hill, Lahug, Cebu City, Cebu')
+
+    def test_status_and_search_filter_the_same_branch_list(self):
+        self.post(branch_name='Cebu Layer Branch', city='Cebu City', province='Cebu', barangay='Lahug')
+        self.post(branch_name='Cebu Broiler Branch', city='Cebu City', province='Cebu', barangay='Lahug', status='inactive')
+        response = self.client.get(self.url, {'q': 'Cebu', 'status': 'inactive'}, HTTP_ACCEPT='application/json')
+        self.assertEqual(response.json()['status_filter'], 'inactive')
+        html = response.json()['html']
+        self.assertIn('Cebu Broiler Branch', html)
+        self.assertNotIn('Cebu Layer Branch', html)
+        self.assertNotIn('data-farm-row', html)
 
     def test_legacy_farm_address_can_be_completed_without_erasing_original(self):
         self.assertContains(self.client.get(self.url), 'Address needs completion')
@@ -298,6 +308,14 @@ class FarmBranchesBrowserTests(StaticLiveServerTestCase):
                 expect(page.locator('#farmBranchesTitle')).to_have_text('Farm Branches')
                 expect(page.locator('#branchSearchArea')).to_be_visible()
                 expect(page.locator('#branchList table')).to_have_count(1)
+                page.set_viewport_size({'width':390,'height':844})
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+                page.set_viewport_size({'width':1280,'height':900})
+                status_filter = page.get_by_role('combobox', name='Branch status')
+                status_filter.select_option('inactive')
+                expect(page.get_by_text('No farms or branches match your search.')).to_be_visible()
+                status_filter.select_option('active')
+                expect(page.locator('[data-branch-id]')).to_have_count(1)
                 self.assertTrue(page.evaluate('window.originalDocument'))
                 page.get_by_role('button',name='Edit North Branch',exact=True).click()
                 edit=page.locator('.modal.show')

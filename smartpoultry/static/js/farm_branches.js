@@ -21,6 +21,7 @@
         list.innerHTML = data.html;
         list.inert = false;
         if (data.query !== undefined) search.elements.q.value = data.query;
+        if (data.status_filter !== undefined) search.elements.status.value = data.status_filter;
         if (data.has_branches !== undefined) {
             document.getElementById('farmBranchesTitle').textContent = data.has_branches ? 'Farm Branches' : 'Farm Information';
             document.getElementById('branchSearchArea').hidden = !data.has_branches;
@@ -59,6 +60,7 @@
         pending.add(form);clearErrors(form);
         const buttons = [...form.querySelectorAll('[type=submit]')];buttons.forEach(button => button.disabled=true);
         const data = new FormData(form);data.set('q', search.elements.q.value);
+        data.set('status_filter', search.elements.status.value);
         try {
             const response = await fetch(form.getAttribute('action'), {method:'POST',body:data,
                 headers:{'Accept':'application/json','X-CSRFToken':form.elements.csrfmiddlewaretoken.value}});
@@ -75,28 +77,36 @@
             updateList(result);
             if (form.id === 'addBranchForm') form.reset();
             const url = new URL(location.href);
-            if (result.query) url.searchParams.set('q',result.query);else url.searchParams.delete('q');
+            syncFilters(url, result);
             history.replaceState(null,'',url);
             SmartPoultry.notify({type:'success',title:result.message,message:'Your farm branch list has been updated.'});
         } catch (_) {
             SmartPoultry.notify({type:'error',title:'Connection Error!',message:'The result could not be confirmed. Check your branch list before retrying.'});
         } finally {pending.delete(form);buttons.forEach(button=>button.disabled=false);}
     });
+    function syncFilters(url, result) {
+        for (const [name, value] of [['q', result.query], ['status', result.status_filter]]) {
+            if (value) url.searchParams.set(name, value);
+            else url.searchParams.delete(name);
+        }
+    }
     search.addEventListener('submit',async event => {
         event.preventDefault();
         const current = ++revision;
         list.inert = true;
         searchController?.abort();searchController=new AbortController();
-        const url = new URL(location.href);url.searchParams.set('q',search.elements.q.value);
+        const url = new URL(location.href);
+        syncFilters(url, {query: search.elements.q.value, status_filter: search.elements.status.value});
         try {
             const response=await fetch(url,{headers:{'Accept':'application/json'},signal:searchController.signal});
             if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error();
             const result=await response.json();
-            if (revision === current) {updateList(result);history.replaceState(null,'',url);}
+            if (revision === current) {updateList(result);syncFilters(url, result);history.replaceState(null,'',url);}
         } catch (error) {
             if(error.name!=='AbortError') SmartPoultry.notify({type:'error',title:'Connection Error!',message:'Unable to search branches. Please try again.'});
         } finally { if (revision === current) list.inert = false; }
     });
+    search.elements.status.addEventListener('change', () => search.requestSubmit());
     const initiallyOpen=document.getElementById('openBranchModal');
     if(initiallyOpen) bootstrap.Modal.getOrCreateInstance(document.getElementById(initiallyOpen.dataset.modalId)).show();
     const locationKey = new URLSearchParams(window.location.search).get('location');

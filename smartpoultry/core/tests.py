@@ -5,6 +5,7 @@ from email import policy
 from email.parser import BytesParser
 from io import BytesIO
 import json
+import re
 import shutil
 import tempfile
 from unittest.mock import patch
@@ -14,11 +15,11 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import PendingRegistration
+from accounts.models import RegistrationCode
 from analytics.models import Prediction
 from core.models import RoosterAgeEstimate, TransactionRecord, Farm, Branch
 from expenses.models import Expense
@@ -46,13 +47,8 @@ class RegistrationTests(TestCase):
         opener.return_value.__enter__.return_value.read.side_effect = [
             b'{"access_token":"test-access-token"}', b'{"id":"sent-message"}',
         ]
-        response = self.client.post(reverse('register'), {
-            'username': 'gmail-test-owner', 'email': 'gmail-test-owner@example.com',
-            'password': 'RegistrationTest123!', 'password2': 'RegistrationTest123!',
-            'question_one': 'school_trip', 'answer_one': 'Private mountain trip',
-            'question_two': 'stuffed_toy', 'answer_two': 'Purple toy dragon',
-        })
-        self.assertRedirects(response, reverse('login'))
+        response = self.client.post(reverse('register'), {'email': 'gmail-test-owner@gmail.com'})
+        self.assertRedirects(response, reverse('register_code'))
         token_request, send_request = (call.args[0] for call in opener.call_args_list)
         self.assertEqual(token_request.full_url, 'https://oauth2.googleapis.com/token')
         self.assertEqual(parse_qs(token_request.data.decode())['grant_type'], ['refresh_token'])
@@ -62,13 +58,10 @@ class RegistrationTests(TestCase):
             urlsafe_b64decode(json.loads(send_request.data)['raw']),
         )
         self.assertEqual(mime['From'].addresses[0].addr_spec, 'admin@example.com')
-        self.assertEqual(mime['To'].addresses[0].addr_spec, 'gmail-test-owner@example.com')
-        self.assertFalse(get_user_model().objects.filter(username='gmail-test-owner').exists())
-        link = mime.get_content().split()[-1]
-        self.assertTrue(link.startswith('https://smartpoultry.example/register/verify/'))
-        self.assertRedirects(self.client.post(urlsplit(link).path), reverse('login'))
-        account = get_user_model().objects.get(username='gmail-test-owner')
-        self.assertTrue(account.is_active)
+        self.assertEqual(mime['To'].addresses[0].addr_spec, 'gmail-test-owner@gmail.com')
+        self.assertFalse(get_user_model().objects.filter(email='gmail-test-owner@gmail.com').exists())
+        code = re.search(r'\b[0-9]{6}\b', mime.get_content())[0]
+        self.assertRedirects(self.client.post(reverse('register_code'), {'code': code}), reverse('register_complete'))
 
     def test_email_change_requires_confirmation_from_profile_and_api(self):
         user = get_user_model().objects.create_user('email-change', 'current@example.com', 'Password123!')
@@ -118,76 +111,65 @@ class RegistrationTests(TestCase):
         self.assertEqual(user.email, 'owner@example.com')
         self.assertEqual(user.pending_email, '')
 
-    def test_new_account_requires_login_before_dashboard(self):
-        response = self.client.post(reverse('register'), {
-            'username': 'new-farm-owner',
-            'email': 'new-owner@example.com',
-            'password': 'RegistrationTest123!',
-            'password2': 'RegistrationTest123!',
-            # Recovery questions became mandatory at registration (f19d16f).
-            'question_one': 'school_trip', 'answer_one': 'Private mountain trip',
-            'question_two': 'stuffed_toy', 'answer_two': 'Purple toy dragon',
-        }, follow=True)
-        self.assertEqual(response.redirect_chain, [(reverse('login'), 302)])
-        self.assertContains(response, 'Check your email for the verification link to create your account.')
-        self.assertNotIn('_auth_user_id', self.client.session)
-        self.assertFalse(get_user_model().objects.filter(username='new-farm-owner').exists())
-        pending = PendingRegistration.objects.get(username='new-farm-owner')
-        self.assertNotIn('RegistrationTest123!', pending.password_hash)
-        link = urlsplit(mail.outbox[0].body.split()[-1]).path
-        verified = self.client.post(link, follow=True)
-        self.assertRedirects(verified, reverse('login'))
-        self.assertContains(verified, 'Registration Successful!')
-        self.assertFalse(PendingRegistration.objects.filter(pk=pending.pk).exists())
-        account = get_user_model().objects.get(username='new-farm-owner')
-        self.assertTrue(account.check_password('RegistrationTest123!'))
-        self.assertEqual(self.client.get(reverse('dashboard')).status_code, 302)
-        login_response = self.client.post(reverse('login'), {
-            'email': 'new-owner@example.com', 'password': 'RegistrationTest123!',
-        })
-        self.assertRedirects(login_response, reverse('dashboard'), fetch_redirect_response=False)
-        self.assertEqual(int(self.client.session['_auth_user_id']), account.pk)
-
-
-    def test_verification_link_activates_the_account_once(self):
-        email, password = 'verify-owner@example.com', 'RegistrationTest123!'
-        response = self.client.post(reverse('register'), {
-            'username': 'verify-farm-owner', 'email': email, 'password': password, 'password2': password,
-            'question_one': 'school_trip', 'answer_one': 'Private mountain trip',
-            'question_two': 'stuffed_toy', 'answer_two': 'Purple toy dragon',
-        })
-        self.assertRedirects(response, reverse('login'))
-        self.assertFalse(get_user_model().objects.filter(email=email).exists())
-        self.client.post(reverse('login'), {'email': email, 'password': password})
-        self.assertNotIn('_auth_user_id', self.client.session)
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertRedirects(self.client.post(reverse('resend_registration'), {'email': email}), reverse('login'))
-        self.assertEqual(len(mail.outbox), 2)
-        link = urlsplit(mail.outbox[-1].body.split()[-1]).path
-        self.assertEqual(self.client.get(link).status_code, 200)
-        self.assertFalse(get_user_model().objects.filter(email=email).exists())
-        self.assertRedirects(self.client.post(link), reverse('login'))
-        account = get_user_model().objects.get(email=email)
-        self.assertTrue(account.is_active)
-        self.assertIsNotNone(account.email_verified_at)
-        self.assertContains(self.client.post(link), 'already been used', status_code=400)
-        self.assertRedirects(self.client.post(reverse('login'), {'email': email, 'password': password}),
-                             reverse('dashboard'))
-
-    def test_delivery_failure_leaves_no_account_or_pending_registration(self):
+    def test_verified_email_is_required_and_bound_to_the_new_account(self):
+        email = 'new-owner@gmail.com'
         details = {
-            'username': 'failed-mail-owner', 'email': 'failed-mail@example.com',
-            'password': 'RegistrationTest123!', 'password2': 'RegistrationTest123!',
+            'username': 'new-farm-owner', 'first_name': 'New', 'last_name': 'Owner',
+            'email': 'forged@gmail.com', 'password': 'RegistrationTest123!', 'password2': 'RegistrationTest123!',
             'question_one': 'school_trip', 'answer_one': 'Private mountain trip',
             'question_two': 'stuffed_toy', 'answer_two': 'Purple toy dragon',
         }
-        with patch('core.email_verification.send_verification', return_value=0):
-            response = self.client.post(reverse('register'), details)
-        self.assertContains(response, 'The verification email could not be sent.')
-        self.assertFalse(get_user_model().objects.filter(email=details['email']).exists())
-        self.assertFalse(PendingRegistration.objects.filter(email=details['email']).exists())
-        self.assertRedirects(self.client.post(reverse('register'), details), reverse('login'))
+        self.assertRedirects(self.client.post(reverse('register_complete'), details), reverse('register'))
+        self.assertRedirects(self.client.post(reverse('register'), {'email': email}), reverse('register_code'))
+        self.assertFalse(get_user_model().objects.filter(email=email).exists())
+        code = re.search(r'\b[0-9]{6}\b', mail.outbox[0].body)[0]
+        self.assertNotIn(code, RegistrationCode.objects.get(email=email).code_hash)
+        self.assertRedirects(Client().post(reverse('register_code'), {'code': code}), reverse('register'))
+        verify = self.client.post(reverse('register_code'), {'code': code}, follow=True)
+        self.assertContains(verify, 'Email verified')
+        self.assertFalse(get_user_model().objects.filter(email=email).exists())
+        self.assertEqual(RegistrationCode.objects.get(email=email).code_hash, '')
+        created = self.client.post(reverse('register_complete'), details, follow=True)
+        self.assertRedirects(created, reverse('register_done'))
+        self.assertContains(created, 'Account created')
+        account = get_user_model().objects.get(username=details['username'])
+        self.assertEqual((account.email, account.first_name, account.last_name), (email, 'New', 'Owner'))
+        self.assertTrue(account.is_active)
+        self.assertIsNotNone(account.email_verified_at)
+        self.assertFalse(RegistrationCode.objects.filter(email=email).exists())
+        self.assertRedirects(self.client.post(reverse('register_code'), {'code': code}), reverse('register'))
+        self.assertRedirects(self.client.post(reverse('login'), {'email': email, 'password': details['password']}),
+                             reverse('dashboard'))
+
+    @patch('core.registration.randbelow', side_effect=[123456, 789012])
+    def test_attempts_expiration_resending_and_old_code_rejection(self, _random):
+        email = 'retry-owner@gmail.com'
+        self.client.post(reverse('register'), {'email': email})
+        resend = reverse('register_resend_code')
+        code_page = reverse('register_code')
+        self.assertContains(self.client.post(resend), 'Please wait')
         self.assertEqual(len(mail.outbox), 1)
+        for _ in range(5):
+            self.client.post(code_page, {'code': '000000'})
+        self.assertContains(self.client.post(code_page, {'code': '123456'}), 'Too many incorrect attempts')
+        RegistrationCode.objects.filter(email=email).update(sent_at=timezone.now() - timedelta(minutes=6))
+        self.assertContains(self.client.post(code_page, {'code': '123456'}), 'This code has expired')
+        self.assertRedirects(self.client.post(resend), code_page)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertContains(self.client.post(code_page, {'code': '123456'}), 'Incorrect code')
+        self.assertRedirects(self.client.post(code_page, {'code': '789012'}), reverse('register_complete'))
+
+    def test_invalid_duplicate_email_and_delivery_failure_stop_registration(self):
+        url = reverse('register')
+        email = 'used@gmail.com'
+        get_user_model().objects.create_user(username='used-owner', email=email)
+        self.assertContains(self.client.post(url, {'email': 'owner@example.com'}), 'Enter a valid Gmail address')
+        self.assertContains(self.client.post(url, {'email': email.upper()}), 'already has a SmartPoultry account')
+        with patch('core.registration.send_mail', return_value=0):
+            response = self.client.post(url, {'email': 'failed-mail@gmail.com'})
+        self.assertContains(response, 'The verification code could not be sent.')
+        self.assertFalse(RegistrationCode.objects.exists())
+        self.assertFalse(get_user_model().objects.filter(email='failed-mail@gmail.com').exists())
 
     def test_expired_verification_link_can_be_resent(self):
         from core.email_verification import SALT

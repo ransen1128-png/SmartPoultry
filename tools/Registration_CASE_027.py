@@ -1,46 +1,22 @@
-"""Verify that the live registration form rejects mismatched passwords."""
-
-import unittest
-from uuid import uuid4
-
-
-try:
-    from tools.automation_browser import expect, launch_browser, live_base_url
-except ModuleNotFoundError:
-    from automation_browser import expect, launch_browser, live_base_url
-
-
-REGISTER_URL = f'{live_base_url()}/register/'
-MISMATCH_MESSAGE = 'Passwords do not match.'
-
-
-class LiveRegistrationTests(unittest.TestCase):
-    def test_case_027_password_confirmation_mismatch(self):
-        """CASE-027 | Registration failed & password mismatch error shown."""
-        username = f'case-027-{uuid4().hex}'
-
-        browser = launch_browser()
-        try:
-            page = browser.new_page(locale='en-US')
-            page.goto(REGISTER_URL, timeout=90_000, wait_until='domcontentloaded')
-            page.get_by_label('Username', exact=True).fill(username)
-            page.get_by_label('Email', exact=True).fill(f'{username}@example.invalid')
-            page.get_by_label('Password', exact=True).fill('Synthetic!028Alpha')
-            confirmation = page.get_by_label('Confirm Password', exact=True)
-            confirmation.fill('Synthetic!028Bravo')
-            for number, answer in enumerate(('Synthetic cedar answer', 'Synthetic maple answer'), start=1):
-                page.get_by_label(f'Recovery Question {number}', exact=True).select_option(index=number - 1)
-                page.get_by_label(f'Answer {number}', exact=True).fill(answer)
-
-            page.get_by_role('button', name='Register', exact=True).click()
-
-            error = page.get_by_text(MISMATCH_MESSAGE, exact=True).filter(visible=True)
-            expect(error.first).to_be_visible()
-            expect(page).to_have_url(REGISTER_URL)
-            print(f'Actual result: {MISMATCH_MESSAGE}')
-        finally:
-            browser.close()
-
+"""Verify registration password confirmation mismatch with isolated test mail."""
+import sys
 
 if __name__ == '__main__':
-    unittest.main(verbosity=2)
+    from run_automation import main
+
+    raise SystemExit(main(['27', *sys.argv[1:]]))
+
+from tools.automation_browser import expect
+from tools.registration_browser import RegistrationBrowserCase
+
+
+class RegistrationCase027(RegistrationBrowserCase):
+    email = 'registration-case-027@gmail.com'
+
+    def test_case_027_password_confirmation_mismatch(self):
+        self.open_account_form()
+        self.fill_account_fields()
+        self.page.get_by_label('Confirm Password', exact=True).fill('Synthetic!028Bravo')
+        self.page.get_by_role('button', name='Create account', exact=True).click()
+        expect(self.page.get_by_text('Passwords do not match.', exact=True)).to_be_visible()
+        expect(self.page).to_have_url(self.live_server_url + '/register/complete/')

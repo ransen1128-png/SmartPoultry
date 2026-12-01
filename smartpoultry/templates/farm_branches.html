@@ -1,11 +1,14 @@
 {% extends 'base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/farm_branches.css' %}">{% endblock %}
 {% block content %}
-<div class="container-fluid">
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start mb-4">
+<div class="container-fluid farm-workspace">
+    <div class="farm-page-heading d-flex flex-wrap justify-content-between align-items-start gap-2">
         <div>
             <h1 class="h3 mb-1">Farm</h1>
             <p class="text-muted mb-0" id="farmPageDescription">{% if has_branches %}Manage your poultry farm branches{% else %}View your farm information{% endif %}</p>
         </div>
+        {% if farm %}<a class="btn btn-outline-primary" href="{% url 'farm_locations' %}">View Farm Locations</a>{% endif %}
     </div>
 
     {% if not farm %}
@@ -51,31 +54,45 @@
         </div>
     </div>
     {% else %}
-    <details class="panel-card mb-3" {% if request.POST.action == 'update_farm_address' %}open{% endif %}>
-        <summary>{% if farm.address_needs_completion %}Complete the main farm address{% else %}Edit the main farm address{% endif %}</summary>
-        <form class="row g-2 mt-2" method="post">
-            {% csrf_token %}<input type="hidden" name="action" value="update_farm_address">
-            <div class="col-sm-6"><label for="editFarmProvince">Province</label><input id="editFarmProvince" name="province" class="form-control" value="{{ request.POST.province|default:farm.province }}" maxlength="120" required></div>
-            <div class="col-sm-6"><label for="editFarmCity">City or municipality</label><input id="editFarmCity" name="city" class="form-control" value="{{ request.POST.city|default:farm.city }}" maxlength="120" required></div>
-            <div class="col-sm-6"><label for="editFarmBarangay">Barangay</label><input id="editFarmBarangay" name="barangay" class="form-control" value="{{ request.POST.barangay|default:farm.barangay }}" maxlength="120" required></div>
-            <div class="col-sm-6"><label for="editFarmSitio">Barrio or sitio (optional)</label><input id="editFarmSitio" name="sitio" class="form-control" value="{{ request.POST.sitio|default:farm.sitio }}" maxlength="120"></div>
-            <div class="col-12"><button class="btn btn-primary btn-sm" type="submit">Save Address</button></div>
-        </form>
-    </details>
-    <section class="card shadow-sm" aria-labelledby="farmBranchesTitle">
-        <div class="card-body">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
-                <div><h5 class="card-title mb-1" id="farmBranchesTitle">{% if has_branches %}Farm Branches{% else %}Farm Information{% endif %}</h5><p class="text-muted mb-0" id="branchSectionDescription"{% if not has_branches %} hidden{% endif %}>View and manage branches for your farm.</p></div>
-                <button type="button" class="btn btn-primary align-self-end" data-bs-toggle="modal" data-bs-target="#addBranchModal"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add Branch</button>
-            </div>
-            <div id="branchSearchArea"{% if not has_branches %} hidden{% endif %}>
-            <form class="d-flex gap-2 mb-3" method="get" id="branchSearchForm" role="search">
-                <input name="q" class="form-control" type="search" placeholder="Search by name or address..." aria-label="Search farm and branches" value="{{ query }}" maxlength="200">
-                <button class="btn btn-outline-secondary" type="submit" aria-label="Search"><i class="bi bi-search" aria-hidden="true"></i></button>
-            </form>
-            </div>
-            <div id="branchList" aria-live="polite">{% include 'includes/farm_branch_list.html' %}</div>
+    <section class="farm-panel" id="mainFarmAddress" aria-labelledby="mainFarmAddressTitle">
+        <div class="farm-panel-heading">
+            <span class="farm-heading-icon" aria-hidden="true"><i class="bi bi-geo-alt-fill"></i></span>
+            <div><h2 id="mainFarmAddressTitle">Main Farm Address</h2><p>{% if farm.address_needs_completion %}Complete the address for your main farm.{% else %}Manage the saved address for your main farm.{% endif %}</p></div>
+            {% if farm.address_needs_completion %}<span class="farm-address-warning"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Address incomplete</span>{% endif %}
         </div>
+        <form class="farm-address-form" method="post">
+            {% csrf_token %}<input type="hidden" name="action" value="update_farm_address">
+            <div><label for="editFarmProvince">Province <span aria-hidden="true">*</span></label><input id="editFarmProvince" name="province" class="form-control" list="farmProvinceOptions" placeholder="Enter or select a province" value="{{ request.POST.province|default:farm.province }}" maxlength="120" required></div>
+            <div><label for="editFarmCity">City/Municipality <span aria-hidden="true">*</span></label><input id="editFarmCity" name="city" class="form-control" list="farmCityOptions" placeholder="Enter or select a city or municipality" value="{{ request.POST.city|default:farm.city }}" maxlength="120" required></div>
+            <div><label for="editFarmBarangay">Barangay <span aria-hidden="true">*</span></label><input id="editFarmBarangay" name="barangay" class="form-control" placeholder="Enter barangay" value="{{ request.POST.barangay|default:farm.barangay }}" maxlength="120" required></div>
+            <div><label for="editFarmSitio">Barrio/Sitio <small>(optional)</small></label><input id="editFarmSitio" name="sitio" class="form-control" placeholder="Enter barrio or sitio" value="{% if request.POST.action == 'update_farm_address' %}{{ request.POST.sitio }}{% else %}{{ farm.sitio }}{% endif %}" maxlength="120"></div>
+            <datalist id="farmProvinceOptions">{% for province in known_provinces %}<option value="{{ province }}"></option>{% endfor %}</datalist>
+            <datalist id="farmCityOptions">{% for city in known_cities %}<option value="{{ city }}"></option>{% endfor %}</datalist>
+            <div class="farm-address-actions"><button class="btn btn-primary" type="submit"><i class="bi bi-floppy" aria-hidden="true"></i> Save Address</button></div>
+        </form>
+    </section>
+    <section class="farm-panel" aria-labelledby="farmBranchesTitle">
+        <div class="farm-panel-heading">
+            <span class="farm-heading-icon" aria-hidden="true"><i class="bi bi-buildings-fill"></i></span>
+            <div><h2 id="farmBranchesTitle">{% if has_branches %}Farm Branches{% else %}Farm Information{% endif %}</h2><p id="branchSectionDescription"{% if not has_branches %} hidden{% endif %}>View and manage branches for your farm.</p></div>
+            <button type="button" class="btn btn-primary farm-add-branch" data-bs-toggle="modal" data-bs-target="#addBranchModal"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add Branch</button>
+        </div>
+        <div id="branchSearchArea"{% if not has_branches %} hidden{% endif %}>
+            <form class="farm-branch-filters" method="get" id="branchSearchForm" role="search">
+                <div class="farm-search">
+                    <button type="submit" aria-label="Search"><i class="bi bi-search" aria-hidden="true"></i></button>
+                    <input name="q" class="form-control" type="search" placeholder="Search by branch name or address..." aria-label="Search farm and branches" value="{{ query }}" maxlength="200">
+                </div>
+                <div class="farm-status-filter"><i class="bi bi-funnel" aria-hidden="true"></i>
+                    <select class="form-select" name="status" aria-label="Branch status">
+                        <option value="">All Status</option>
+                        <option value="active"{% if status_filter == 'active' %} selected{% endif %}>Active</option>
+                        <option value="inactive"{% if status_filter == 'inactive' %} selected{% endif %}>Inactive</option>
+                    </select>
+                </div>
+            </form>
+        </div>
+        <div id="branchList" aria-live="polite">{% include 'includes/farm_branch_list.html' %}</div>
     </section>
     <div class="modal fade" id="addBranchModal" tabindex="-1" aria-labelledby="addBranchTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
@@ -92,5 +109,5 @@
 {% if open_branch_modal %}<span hidden id="openBranchModal" data-modal-id="{{ open_branch_modal }}"></span>{% endif %}
 {% endblock %}
 {% block extra_js %}
-{% load static %}<script src="{% static 'js/farm_branches.js' %}?v=4"></script>
+<script src="{% static 'js/farm_branches.js' %}?v=5"></script>
 {% endblock %}

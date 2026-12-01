@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 import requests
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -23,7 +24,8 @@ MATCHES = [
 ]
 
 
-@override_settings(FARM_GEOCODER_URL='https://geocode.example.invalid/search', FARM_GEOCODER_TOKEN='test-token')
+@override_settings(FARM_GEOCODER_URL='https://geocode.example.invalid/search', FARM_GEOCODER_TOKEN='test-token',
+                   FARM_PUBLIC_PLACE_LOOKUP=False)
 class FarmLocationTests(TestCase):
     def setUp(self):
         self.owner = get_user_model().objects.create_user('map-owner')
@@ -72,7 +74,7 @@ class FarmLocationTests(TestCase):
             branch.refresh_from_db()
             self.assertTrue(confirmed(branch))
             self.assertEqual(branch.latitude, Decimal('9.896200'))
-            self.assertEqual([pin['name'] for pin in self.client.get(self.map).context['pins']], ['Valley Branch'])
+            self.assertEqual({pin['name'] for pin in self.client.get(self.map).context['pins']}, {'Hill Farm', 'Valley Branch'})
             self.assertEqual(request.call_count, 2)
 
     def test_address_updates_remove_old_pins_and_reject_stale_editor(self):
@@ -108,7 +110,7 @@ class FarmLocationTests(TestCase):
             self.assertContains(response, 'Address lookup is unavailable')
             self.assertEqual(request.call_args.kwargs['params']['q'], 'Original address, Philippines')
         for latitude, longitude in [('nan', '123.601403'), ('91', '0'), ('0', '-181'), ('9.8813429', '0')]:
-            self.assertContains(self.client.get(self.save_pin(farm, latitude, longitude).url), 'Enter valid latitude')
+            self.assertContains(self.client.get(self.save_pin(farm, latitude, longitude).url), 'Place the pin on the map')
         self.assertRedirects(self.save_pin(farm, '0', '0'), self.map)
         farm.refresh_from_db()
         self.assertTrue(confirmed(farm))
@@ -220,9 +222,40 @@ class FarmLocationTests(TestCase):
             ]))
             self.assertEqual(geocode('Cebu, Philippines')['status'], 'no_match')
 
+    @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
+    @patch('core.farm_locations.requests.get')
+    def test_saved_address_shows_approximate_pin_without_provider_credentials(self, request):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        request.return_value = Mock(status_code=200, json=Mock(return_value={'results': [{
+            'name': 'Paknaan', 'country_code': 'PH', 'admin2': 'Province of Cebu',
+            'admin3': 'Mandaue City', 'latitude': 10.34955, 'longitude': 123.95872,
+        }]}))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.farms, {
+                'farm_name': 'Private Farm Name', 'established_date': date(2000, 1, 1),
+                'contact_email': 'owner@example.invalid', 'contact_phone': '09123456789',
+                'province': 'Cebu', 'city': 'Mandaue', 'barangay': 'Paknaan', 'sitio': 'Private Street Number',
+            })
+        farm = Farm.objects.get(owner=self.owner)
+        self.assertFalse(confirmed(farm))
+        self.assertEqual(request.call_args.kwargs['params']['name'], 'paknaan')
+        self.assertEqual(request.call_count, 1)
+        page = self.client.get(self.map)
+        self.assertEqual(page.context['pins'][0]['latitude'], '10.349550')
+        self.assertIn('review', page.context['pins'][0])
+        self.assertContains(page, 'Suggested location')
+        self.assertContains(page, 'https://www.google.com/maps/search/?api=1')
+        editor = self.client.get(self.action(farm, 'locate').url)
+        self.assertContains(editor, 'The pin shows the approximate area.')
+        self.assertContains(editor, 'type="hidden" name="latitude"')
+        self.assertNotContains(editor, '>Latitude</label>')
+        self.assertEqual(request.call_count, 1)
+
 
 @unittest.skipUnless(importlib.util.find_spec('playwright'), 'Desktop Playwright is not installed')
-@override_settings(FARM_MAP_TILE_URL='https://tiles.example.invalid/{z}/{x}/{y}.png', FARM_GEOCODER_URL='')
+@override_settings(FARM_MAP_TILE_URL='https://tiles.example.invalid/{z}/{x}/{y}.png',
+                   FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=False)
 class FarmLocationBrowserTests(StaticLiveServerTestCase):
     def test_desktop_and_mobile_map_controls_and_pin_workflow(self):
         from playwright.sync_api import Error, expect, sync_playwright
@@ -289,15 +322,16 @@ class FarmLocationBrowserTests(StaticLiveServerTestCase):
                 desktop.get_by_role('button', name='Locate on Map').click()
                 expect(desktop.get_by_text('Address lookup is unavailable.', exact=False)).to_be_visible()
                 desktop.locator('#farmLocationMap').click(position={'x': 170, 'y': 180})
-                expect(desktop.get_by_label('Latitude', exact=True)).not_to_have_value('')
-                previous = desktop.get_by_label('Latitude', exact=True).input_value()
+                latitude = desktop.locator('#farmPinForm input[type=hidden][name=latitude]')
+                expect(latitude).not_to_have_value('')
+                previous = latitude.input_value()
                 draft = desktop.locator('.farm-map-pin-draft')
                 box = draft.bounding_box()
                 desktop.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
                 desktop.mouse.down()
                 desktop.mouse.move(box['x'] + box['width'] / 2 + 25, box['y'] + box['height'] / 2 + 25, steps=5)
                 desktop.mouse.up()
-                expect(desktop.get_by_label('Latitude', exact=True)).not_to_have_value(previous)
+                expect(latitude).not_to_have_value(previous)
                 desktop.get_by_role('button', name='Confirm Location').click()
                 expect(desktop.locator('.farm-map-pin:not(.farm-map-pin-draft)')).to_have_count(2)
                 self.assertEqual(errors, [])
@@ -329,7 +363,7 @@ class FarmLocationBrowserTests(StaticLiveServerTestCase):
                 expect(offline.get_by_text('Some map tiles are unavailable.', exact=False)).to_be_visible()
                 expect(offline.get_by_text('Unset Branch', exact=True)).to_be_visible()
                 offline.get_by_role('link', name='Move Pin').last.click()
-                expect(offline.get_by_label('Latitude', exact=True)).not_to_have_value('')
+                expect(offline.locator('#farmPinForm input[type=hidden][name=latitude]')).not_to_have_value('')
                 expect(offline.get_by_role('button', name='Confirm Location')).to_be_enabled()
             finally:
                 browser.close()

@@ -31,7 +31,7 @@ from .forms import MortalityRecordForm, ProductionRecordForm
 from .account_rules import may_manage_account
 from .input_rules import EARLIEST_RECORD, is_record_id
 from .contact_validation import PHONE_ERROR, valid_contact_phone
-from .email_verification import EMAIL_DELIVERY_ERRORS, request_email_change, start_registration
+from .email_verification import EMAIL_DELIVERY_ERRORS, request_email_change
 from .models import Feedback, RoosterAgeEstimate, Farm, Branch
 from .age_inference import bound_estimator_requests
 
@@ -150,55 +150,6 @@ def index(request):
             login_error = 'Incorrect email or password. Please try again.'
     return render(request, 'index.html', {'login_error': login_error, 'email_error': email_error,
         'password_error': password_error, 'login_email': identifier})
-
-
-@sensitive_post_parameters('password', 'password2', 'answer_one', 'answer_two')
-def register(request):
-    """User registration page view."""
-    if request.user.is_authenticated:
-        return redirect('dashboard')
-
-    error = password_error = None
-    from .recovery_questions import RecoverySetupForm
-    recovery_form = RecoverySetupForm(request.POST if request.method == 'POST' else None)
-    if request.method == 'POST':
-        username = User.normalize_username(request.POST.get('username', '').strip())
-        email = request.POST.get('email', '').strip().lower()
-        password = request.POST.get('password', '')
-        password2 = request.POST.get('password2', '')
-        if not username or not email or not password or not password2:
-            error = 'Please fill out all fields.'
-        elif password != password2:
-            password_error = 'Passwords do not match.'
-        elif User.objects.filter(username=username).exists():
-            error = 'Username already taken.'
-        elif User.objects.filter(email__iexact=email).exists():
-            error = 'Email already registered.'
-        elif not recovery_form.is_valid():
-            error = 'Complete both recovery questions and answers below.'
-        else:
-            try:
-                candidate = User(username=username, email=email)
-                for name in ('username', 'email'):
-                    User._meta.get_field(name).clean(getattr(candidate, name), candidate)
-            except ValidationError as exc:
-                error = ' '.join(exc.messages)
-            if not error:
-                try:
-                    validate_password(password, candidate)
-                except ValidationError as exc:
-                    password_error = ' '.join(exc.messages)
-            if not error and not password_error:
-                try:
-                    start_registration(request, username, email, password, recovery_form)
-                except EMAIL_DELIVERY_ERRORS:
-                    error = 'The verification email could not be sent. Please try again.'
-                except ValidationError as exc:
-                    error = ' '.join(exc.messages)
-                else:
-                    messages.success(request, 'Check your email for the verification link to create your account.')
-                    return redirect('login')
-    return render(request, 'register.html', {'error': error, 'password_error': password_error, 'recovery_form': recovery_form})
 
 
 @require_http_methods(['GET', 'POST'])

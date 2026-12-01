@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+{% load static %}
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if step == 'code' %}Verify email{% elif step == 'done' %}Account created{% else %}Create account{% endif %} | SmartPoultry</title>
+    <link rel="stylesheet" href="{% static 'css/registration_step.css' %}">
+    <script defer src="{% static 'js/registration_code.js' %}"></script>
+</head>
+<body>
+    <main class="signup-card">
+        <div class="signup-brand"><img src="{% static 'images/smartpoultry_logo.svg' %}" alt="">SmartPoultry</div>
+        {% if step == 'email' %}
+            <h1>Create your account</h1>
+            <p>Enter your Gmail address to verify it and get started.</p>
+            <form method="post">
+                {% csrf_token %}
+                <label for="email">Gmail address</label>
+                <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required
+                    placeholder="you@gmail.com" value="{{ form.email.value|default_if_none:'' }}"
+                    {% if form.email.errors %}aria-invalid="true" aria-describedby="email-error"{% endif %}>
+                {% if form.email.errors %}<div class="signup-error" id="email-error" role="alert">{{ form.email.errors.0 }}</div>{% endif %}
+                <button class="signup-primary" type="submit">Continue</button>
+            </form>
+            {% if has_challenge %}<a class="signup-link" href="{% url 'register_code' %}">Back to verification</a>{% endif %}
+            <p class="signup-footer">Already have an account? <a href="{% url 'login' %}">Log in</a></p>
+        {% elif step == 'code' %}
+            <h1>Check your inbox</h1>
+            <p>{% if sent %}We’ve sent a verification code to{% else %}Enter the verification code sent to{% endif %} <strong class="signup-email">{{ email }}</strong>.</p>
+            <form method="post" action="{% url 'register_code' %}" id="registrationCodeForm">
+                {% csrf_token %}
+                <fieldset aria-describedby="code-help{% if error %} code-error{% endif %}">
+                    <legend>Six-digit verification code</legend>
+                    <div class="signup-digits">
+                        {% for slot in '123456' %}
+                            <input name="digit_{{ slot }}" aria-label="Digit {{ slot }}" data-code-digit
+                                type="text" inputmode="numeric" pattern="[0-9]{1,6}"
+                                {% if error %}aria-invalid="true"{% endif %}
+                                {% if forloop.first %}maxlength="6" autocomplete="one-time-code"{% else %}maxlength="1" autocomplete="off"{% endif %}>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+                <p class="signup-help" id="code-help">The code expires after 5 minutes.</p>
+                {% if error %}<p class="signup-error" id="code-error" role="alert">{{ error }}</p>{% endif %}
+                <button class="signup-primary" type="submit">Verify</button>
+            </form>
+            <div class="signup-links">
+                <form method="post" action="{% url 'register_resend_code' %}">
+                    {% csrf_token %}
+                    <button class="signup-link" id="resendRegistrationCode" data-wait="{{ resend_after }}" type="submit">Resend code</button>
+                </form>
+                <a href="{% url 'register' %}">Change email address</a>
+            </div>
+        {% else %}
+            <div class="signup-check" aria-hidden="true">✓</div>
+            <h1>Account created</h1>
+            <p>Your email is verified and your SmartPoultry account is ready.</p>
+            <a class="signup-primary" href="{% url 'login' %}">Go to login</a>
+        {% endif %}
+    </main>
+</body>
+</html>
