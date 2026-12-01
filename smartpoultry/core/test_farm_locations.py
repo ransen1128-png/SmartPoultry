@@ -240,6 +240,53 @@ class FarmLocationTests(TestCase):
             ]))
             self.assertEqual(geocode('Cebu, Philippines')['status'], 'no_match')
 
+    @override_settings(GOOGLE_MAPS_GEOCODING_API_KEY='server-test-key', GOOGLE_MAPS_BROWSER_API_KEY='browser-test-key')
+    @patch('core.farm_locations.requests.get')
+    def test_google_exact_approximate_confirmation_and_failure(self, request):
+        farm = create_farm(self.owner)
+        branch = Branch.objects.create(farm=farm, name='Google test branch', **FARM_ADDRESS)
+        locator = reverse('update_farm_location', args=['branch', branch.pk])
+        result = {
+            'place_id': 'google-test-place', 'geometry': {'location_type': 'ROOFTOP', 'location': {'lat': 10, 'lng': 123}},
+            'address_components': [{'long_name': value} for value in FARM_ADDRESS.values()]
+                + [{'types': ['country'], 'short_name': 'PH', 'long_name': 'Philippines'}],
+        }
+
+        def locate(payload):
+            request.return_value = Mock(status_code=200, json=Mock(return_value=payload))
+            return self.client.post(locator, {'action': 'locate', 'automatic': '1'}, HTTP_ACCEPT='application/json').json()['entry']
+
+        entries = self.client.get(self.map, HTTP_ACCEPT='application/json').json()['entries']
+        self.assertTrue(next(entry for entry in entries if entry['key'] == f'branch-{branch.pk}')['auto_lookup'])
+        entry = locate({'status': 'OK', 'results': [result]})
+        self.assertTrue(entry['confirmed'])
+        self.assertEqual(entry['place_id'], result['place_id'])
+        self.assertIsNone(entry['latitude'])
+        self.assertEqual(request.call_args.args[0], 'https://maps.googleapis.com/maps/api/geocode/json')
+        self.assertEqual(request.call_args.kwargs['params']['components'], 'country:PH')
+        page = self.client.get(self.map)
+        self.assertContains(page, 'browser-test-key')
+        self.assertNotContains(page, 'server-test-key')
+        for status, matches in (('OK', [{**result, 'partial_match': True}]), ('ZERO_RESULTS', []), ('REQUEST_DENIED', [])):
+            Branch.objects.filter(pk=branch.pk).update(location_suggestions={}, confirmed_location_address='')
+            entry = locate({'status': status, 'results': matches})
+            self.assertFalse(entry['confirmed'])
+            self.assertFalse(entry['auto_lookup'])
+            if matches:
+                self.assertEqual(entry['match'], {'place_id': result['place_id']})
+                response = self.client.post(locator, {'action': 'confirm', 'address_key': entry['address_key'],
+                    'place_id': result['place_id']}, HTTP_ACCEPT='application/json')
+                self.assertTrue(response.json()['entry']['confirmed'])
+            else:
+                self.assertIn(entry['lookup']['status'], ('no_match', 'unavailable'))
+                self.assertIsNone(entry['match'])
+                attempts = request.call_count
+                locate({'status': status})
+                self.assertEqual(request.call_count, attempts)
+        branch.refresh_from_db()
+        self.assertEqual(branch.sitio, FARM_ADDRESS['sitio'])
+        self.assertIsNone(branch.latitude)
+
     @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
     @patch('core.farm_locations.requests.get')
     def test_saved_address_shows_approximate_pin_without_provider_credentials(self, request):
@@ -275,6 +322,114 @@ class FarmLocationTests(TestCase):
 @override_settings(FARM_MAP_TILE_URL='https://tiles.example.invalid/{z}/{x}/{y}.png',
                    FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=False)
 class FarmLocationBrowserTests(StaticLiveServerTestCase):
+    @override_settings(FARM_GEOCODER_URL='https://provider.example.invalid/search')
+    def test_address_saves_update_two_pins_without_reloading_the_map(self):
+        from threading import Event
+        from playwright.sync_api import Error, expect, sync_playwright
+
+        owner = get_user_model().objects.create_user('live-map-owner')
+        farm = create_farm(owner)
+        self.client.force_login(owner)
+        release_lookup = Event()
+        tile = Path(__file__).parents[1] / 'static/vendor/leaflet/images/layers.png'
+
+        def lookup(address):
+            if 'First Site' in address:
+                release_lookup.wait(8)
+            if 'Missing Site' in address or address.startswith('Original address'):
+                return {'status': 'no_match', 'matches': []}
+            site = address.split(',')[0]
+            name = 'Second Branch' if site == 'Second Site' else 'First Branch'
+            latitude = {'First Site': '10.000000', 'Second Site': '10.100000',
+                        'Moved Site': '10.200000', 'Approximate Site': '10.250000'}[site]
+            return {'status': 'suggested', 'matches': [{
+                'latitude': latitude, 'longitude': '123.700000', 'label': address,
+                'name': name, 'address_type': 'locality' if site == 'Approximate Site' else 'farm',
+                'places': [site, FARM_ADDRESS['barangay'], FARM_ADDRESS['city'], FARM_ADDRESS['province']],
+            }]}
+
+        with patch('core.farm_locations.geocode', side_effect=lookup), sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(channel='chrome', headless=True)
+            except Error as error:
+                raise unittest.SkipTest(str(error))
+            try:
+                context = browser.new_context()
+                context.add_cookies([{'name': 'sessionid', 'value': self.client.cookies['sessionid'].value,
+                                      'url': self.live_server_url}])
+                context.route('https://tiles.example.invalid/**', lambda route: route.fulfill(path=tile))
+                source = tile.parents[1].joinpath('leaflet.js').read_text(encoding='utf-8')
+                context.route('**/static/vendor/leaflet/leaflet.js', lambda route: route.fulfill(
+                    content_type='text/javascript', body=source + '\nL.Map.addInitHook(function () { window.testFarmMap = this; });'))
+                map_page = context.new_page()
+                map_page.goto(self.live_server_url + reverse('farm_locations'))
+                map_page.evaluate('window.originalMapDocument = true')
+                farms_page = context.new_page()
+                farms_page.goto(self.live_server_url + reverse('farm_branches'))
+                status = farms_page.locator('#farmLookupStatus')
+
+                def save(name, site, *, edit=False):
+                    button = 'Edit ' + name if edit else 'Add Branch'
+                    farms_page.get_by_role('button', name=button, exact=True).first.click()
+                    modal = farms_page.locator('.modal.show')
+                    if not edit:
+                        modal.get_by_label('Branch Name', exact=True).fill(name)
+                        modal.get_by_label('Contact Number', exact=True).fill('09123456789')
+                    for label, value in (('Province', FARM_ADDRESS['province']), ('City or municipality', FARM_ADDRESS['city']),
+                                         ('Barangay', FARM_ADDRESS['barangay']), ('Sitio / Barrio', site)):
+                        modal.get_by_label(label, exact=True).fill(value)
+                    modal.get_by_role('button', name='Save Changes' if edit else 'Add Branch', exact=True).click()
+                    farms_page.locator('.sp-popup-ok').click()
+
+                def marker(name):
+                    return map_page.locator(f'.farm-map-marker[aria-label="{name}"]')
+
+                save('First Branch', 'First Site')
+                expect(status).to_have_text('Locating address…')
+                release_lookup.set()
+                expect(marker('First Branch')).to_have_count(1)
+                save('Second Branch', 'Second Site')
+                expect(marker('Second Branch')).to_have_count(1)
+                map_page.evaluate(
+                    "() => { window.otherPin = Object.values(testFarmMap._layers).find(layer => layer.options?.title === 'Second Branch'); }")
+                save('First Branch', 'Moved Site', edit=True)
+                map_page.wait_for_function(
+                    "() => Object.values(testFarmMap._layers).some(layer => layer.options?.title === 'First Branch' && layer.getLatLng().lat === 10.2)")
+                self.assertTrue(map_page.evaluate(
+                    "() => Object.values(testFarmMap._layers).includes(window.otherPin) && otherPin.getLatLng().lat === 10.1"))
+                expect(map_page.locator('.farm-map-marker')).to_have_count(2)
+                map_page.get_by_role('button', name='Show All Locations').click()
+                map_page.wait_for_function(
+                    "() => testFarmMap.getBounds().contains([10.2, 123.7]) && testFarmMap.getBounds().contains([10.1, 123.7])")
+
+                save('First Branch', 'Approximate Site', edit=True)
+                row = map_page.locator('[data-location-entry]').filter(has_text='First Branch')
+                row.get_by_role('link', name='Confirm location').click()
+                expect(map_page.locator('#farmPinForm')).to_be_visible()
+                expect(map_page.locator('.farm-map-pin-draft')).to_have_count(1)
+                map_page.locator('#farmLocationMap').click(position={'x': 145, 'y': 145})
+                expect(map_page.locator('#farmPinForm [name=latitude]')).not_to_have_value('10.250000')
+                map_page.get_by_role('button', name='Confirm Location').click()
+                expect(marker('First Branch').locator('.farm-map-pin-draft')).to_have_count(0)
+                expect(row.get_by_role('link', name='Move Pin')).to_be_visible()
+
+                save('First Branch', 'Missing Site', edit=True)
+                expect(row.get_by_role('status')).to_have_text('Pin not placed')
+                expect(row.get_by_role('button', name='Retry')).to_be_visible()
+                expect(row.get_by_role('link', name='Place pin manually')).to_be_visible()
+                expect(marker('Second Branch')).to_have_count(1)
+                expect(marker('First Branch')).to_have_count(0)
+                row.get_by_role('button', name='Retry').click()
+                expect(map_page.get_by_text('No address match was found.', exact=False)).to_be_visible()
+                map_page.get_by_role('link', name='Cancel', exact=True).click()
+                row.get_by_role('link', name='Place pin manually').click()
+                expect(map_page.locator('#farmPinForm')).to_be_visible()
+                self.assertTrue(map_page.evaluate('window.originalMapDocument'))
+            finally:
+                release_lookup.set()
+                browser.close()
+        self.assertEqual(farm.branches.get(name='First Branch').sitio, 'Missing Site')
+
     def test_desktop_and_mobile_map_controls_and_pin_workflow(self):
         from playwright.sync_api import Error, expect, sync_playwright
 
@@ -350,7 +505,9 @@ class FarmLocationBrowserTests(StaticLiveServerTestCase):
                 desktop.mouse.move(box['x'] + box['width'] / 2 + 25, box['y'] + box['height'] / 2 + 25, steps=5)
                 desktop.mouse.up()
                 expect(latitude).not_to_have_value(previous)
-                desktop.get_by_role('button', name='Confirm Location').click()
+                with desktop.expect_response(lambda response: response.request.method == 'POST') as saved:
+                    desktop.get_by_role('button', name='Confirm Location').click()
+                self.assertEqual(saved.value.status, 200, saved.value.text())
                 expect(desktop.locator('.farm-map-pin:not(.farm-map-pin-draft)')).to_have_count(2)
                 self.assertEqual(errors, [])
 

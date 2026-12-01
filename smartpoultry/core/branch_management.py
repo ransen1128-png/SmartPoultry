@@ -13,7 +13,7 @@ from django.utils import timezone
 from .contact_validation import PHONE_ERROR, valid_contact_phone
 from .models import Branch, Farm
 from .input_rules import is_record_id
-from .farm_locations import address_changed, address_key, lookup_after_save
+from .farm_locations import address_changed, address_key, location_entry, lookup_after_save
 
 ADDRESS_FIELDS = ('city', 'province', 'barangay', 'sitio')
 ADDRESS_COMPONENT_ERROR = 'Enter one place per address field.'
@@ -132,6 +132,7 @@ def branch_page(request, farm):
     branch = None
     form = None
     error = None
+    live_lookup = json_request and request.headers.get('X-Farm-Live-Lookup') == '1'
     with transaction.atomic():
         # Serialize duplicate creates and edits/deletes for this owner's farm.
         farm = Farm.objects.select_for_update().get(pk=farm.pk, owner=request.user)
@@ -162,12 +163,13 @@ def branch_page(request, farm):
                         setattr(branch, name, value)
                     changed = address_changed(branch, previous_address)
                     branch.save()  # Retain existing flock deactivation behavior.
-                    if changed:
+                    if changed and not live_lookup:
                         lookup_after_save(branch)
                     message = 'Branch updated successfully!'
                 else:
                     branch = Branch.objects.create(farm=farm, **values)
-                    lookup_after_save(branch)
+                    if not live_lookup:
+                        lookup_after_save(branch)
                     message = 'Branch added successfully!'
             else:
                 error = 'Please correct the branch information and try again.'
@@ -184,6 +186,8 @@ def branch_page(request, farm):
             query = '' if not branch_id else request.POST.get('q', '')
             context = branch_context(request, farm, query=query, status=request.POST.get('status_filter', ''))
             return JsonResponse({'message': message, 'query': context['query'], 'status_filter': context['status_filter'], 'has_branches': context['has_branches'],
+                'location': location_entry(branch, 'branch') if action == 'save' else None,
+                'removed_location': f'branch-{branch_id}' if action == 'delete' else None,
                 'html': render_to_string('includes/farm_branch_list.html', context, request=request)})
         messages.success(request, message)
         return redirect('farm_branches')

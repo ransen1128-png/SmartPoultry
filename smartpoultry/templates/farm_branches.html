@@ -8,7 +8,7 @@
             <h1 class="h3 mb-1">Farm</h1>
             <p class="text-muted mb-0" id="farmPageDescription">{% if has_branches %}Manage your poultry farm branches{% else %}View your farm information{% endif %}</p>
         </div>
-        {% if farm %}<a class="btn btn-outline-primary" href="{% url 'farm_locations' %}">View Farm Locations</a>{% endif %}
+        {% if farm %}<a class="btn btn-outline-primary" href="{% url 'farm_locations' %}" target="_blank" rel="noopener">View Farm Locations</a>{% endif %}
     </div>
 
     {% if not farm %}
@@ -57,10 +57,10 @@
     <section class="farm-panel" id="mainFarmAddress" aria-labelledby="mainFarmAddressTitle">
         <div class="farm-panel-heading">
             <span class="farm-heading-icon" aria-hidden="true"><i class="bi bi-geo-alt-fill"></i></span>
-            <div><h2 id="mainFarmAddressTitle">Main Farm Address</h2><p>{% if farm.address_needs_completion %}Complete the address for your main farm.{% else %}Manage the saved address for your main farm.{% endif %}</p></div>
-            {% if farm.address_needs_completion %}<span class="farm-address-warning"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Address incomplete</span>{% endif %}
+            <div><h2 id="mainFarmAddressTitle">Main Farm Address</h2><p id="farmAddressDescription">{% if farm.address_needs_completion %}Complete the address for your main farm.{% else %}Manage the saved address for your main farm.{% endif %}</p></div>
+            {% if farm.address_needs_completion %}<span class="farm-address-warning" id="farmAddressWarning"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Address incomplete</span>{% endif %}
         </div>
-        <form class="farm-address-form" method="post">
+        <form class="farm-address-form" method="post" action="{% url 'farm_branches' %}" data-branch-form>
             {% csrf_token %}<input type="hidden" name="action" value="update_farm_address">
             <div><label for="editFarmProvince">Province <span aria-hidden="true">*</span></label><input id="editFarmProvince" name="province" class="form-control" list="farmProvinceOptions" placeholder="Enter or select a province" value="{{ request.POST.province|default:farm.province }}" maxlength="120" required></div>
             <div><label for="editFarmCity">City/Municipality <span aria-hidden="true">*</span></label><input id="editFarmCity" name="city" class="form-control" list="farmCityOptions" placeholder="Enter or select a city or municipality" value="{{ request.POST.city|default:farm.city }}" maxlength="120" required></div>
@@ -70,6 +70,7 @@
             <datalist id="farmCityOptions">{% for city in known_cities %}<option value="{{ city }}"></option>{% endfor %}</datalist>
             <div class="farm-address-actions"><button class="btn btn-primary" type="submit"><i class="bi bi-floppy" aria-hidden="true"></i> Save Address</button></div>
         </form>
+        <p id="farmLookupStatus" class="small mt-2 mb-0" role="status"></p>
     </section>
     <section class="farm-panel" aria-labelledby="farmBranchesTitle">
         <div class="farm-panel-heading">
@@ -109,5 +110,6 @@
 {% if open_branch_modal %}<span hidden id="openBranchModal" data-modal-id="{{ open_branch_modal }}"></span>{% endif %}
 {% endblock %}
 {% block extra_js %}
-<script src="{% static 'js/farm_branches.js' %}?v=5"></script>
+<script src="{% static 'js/farm_location_updates.js' %}?v=1"></script>
+<script src="{% static 'js/farm_branches.js' %}?v=6"></script>
 {% endblock %}

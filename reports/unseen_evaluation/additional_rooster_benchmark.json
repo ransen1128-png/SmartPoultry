@@ -1,0 +1,65 @@
+{
+  "status": "preliminary_reference_benchmark",
+  "verified_independent_evaluation": false,
+  "criterion": "Absolute error at most one month, using calendar days divided by 365.2425/12.",
+  "model": {
+    "runtime": "onnx",
+    "model_variant": "finetuned",
+    "checkpoint_sha256": "91ec42527a3d958e75cb105bc31deffa2f96b5ce82aa3e7fd2c8b3d7015bb61c",
+    "inference_files": {
+      "age.onnx": "d1cb8660aba5e8bc2b95058568aff17810b408ae58842893cd16c1c9bbb4383e",
+      "age.json": "df2ef5670609fb7be6b5dc994579994d8ee883f4054daee83594aafac390f791"
+    },
+    "scope": "Age model on eligible photos with known subjects. The web upload and subject detection are outside this score."
+  },
+  "known_decodable_inventory_entries_screened": 15265,
+  "baseline_report": "updated_reference_benchmark.json",
+  "new_metrics": {
+    "n": 2,
+    "mae_months": 4.816263167621512,
+    "median_absolute_error_months": 4.816263167621512,
+    "rmse_months": 5.517865211687121,
+    "bias_months": 4.816263167621512,
+    "within_1_month_fraction": 0.0,
+    "within_3_months_fraction": 0.5,
+    "p90_absolute_error_months": 6.970395285324134
+  },
+  "combined_metrics": {
+    "n": 7,
+    "mae_months": 9.875185468754125,
+    "median_absolute_error_months": 11.417224172980964,
+    "rmse_months": 10.7569223276933,
+    "bias_months": 9.875185468754125,
+    "within_1_month_fraction": 0.0,
+    "within_3_months_fraction": 0.14285714285714285,
+    "p90_absolute_error_months": 14.40392164110146
+  },
+  "combined_distinct_birds": 5,
+  "new_predictions": [
+    {
+      "chicken_id": "horstabird",
+      "hatch_date": "2026-06-03",
+      "photo_date": "2026-11-08",
+      "supporting_record_url": "https://farm.markbarney.net/hatches",
+      "age_days": 158,
+      "age_months": 5.19107168525021,
+      "image_url": "https://farm.markbarney.net/_next/image?q=75&url=%2Fphotos%2Fbirds%2Finput-IMG_0838-horstabird-brown-reddish-08nov2026.jpg&w=3840",
+      "sha256": "9b477a8baa2ba02654b04d0ab1455e4d653095eb0a6427fe2495d6b93be6fd65",
+      "min_known_dhash_distance": 19,
+      "prediction_months": 12.7
+    },
+    {
+      "chicken_id": "oscar-naine-de-tournaisis",
+      "hatch_date": "2018-04-30",
+      "photo_date": "2019-03-24",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/mister-byc-beauty-pageant%E2%80%94official-2024-byc-mini-contest.1645457/",
+      "age_days": 328,
+      "age_months": 10.776401979506765,
+      "image_url": "https://www.backyardchickens.com/attachments/86ad993a-222c-44da-ae0c-5d004e1cade1-jpeg.3985869/",
+      "sha256": "c769337442b31800d2416721eefaf8195ce0d07c77d5f796500db9b5e3f01460",
+      "min_known_dhash_distance": 21,
+      "prediction_months": 12.9
+    }
+  ],
+  "excluded": []
+}

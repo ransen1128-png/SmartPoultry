@@ -1,0 +1,228 @@
+{
+  "status": "preliminary_reference_benchmark",
+  "verified_independent_evaluation": false,
+  "limitation": "An audited-file hash screen cannot establish bird-level exclusion from prior training. Repeat photos are grouped by bird. This tests the age model directly.",
+  "criterion": "Absolute error at most one month, using calendar days divided by 365.2425/12.",
+  "reference_manifest_sha256": "7b0f580a44eb168be681501d3f31d6b3773f6984d730d04a04ee0b68858f8cfd",
+  "in_range_references": 17,
+  "known_decodable_inventory_entries_screened": 15265,
+  "models": {
+    "runtime": "onnx",
+    "model_variant": "finetuned",
+    "checkpoint_sha256": "91ec42527a3d958e75cb105bc31deffa2f96b5ce82aa3e7fd2c8b3d7015bb61c",
+    "inference_files": {
+      "age.onnx": "d1cb8660aba5e8bc2b95058568aff17810b408ae58842893cd16c1c9bbb4383e",
+      "age.json": "df2ef5670609fb7be6b5dc994579994d8ee883f4054daee83594aafac390f791"
+    },
+    "scope": "Age model on eligible photos with known subjects. The web upload and subject detection are outside this score."
+  },
+  "photos_scored": 5,
+  "distinct_birds_scored": 3,
+  "metrics": {
+    "n": 5,
+    "mae_months": 11.898754389207172,
+    "median_absolute_error_months": 11.795852070884413,
+    "rmse_months": 12.239983437566348,
+    "bias_months": 11.898754389207172,
+    "within_1_month_fraction": 0.0,
+    "within_3_months_fraction": 0.0,
+    "p90_absolute_error_months": 14.843602948725847
+  },
+  "predictions": [
+    {
+      "reference_row": 75,
+      "reported_subject": "Kiwi",
+      "hatch_date": "2021-03-12",
+      "photo_date": "2021-04-17",
+      "image_url": "https://www.backyardchickens.com/attachments/20210417_152043_hdr-jpg.2788652/",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/kiwi-the-story-of-a-sweet-chick.1486633/#post-24781616",
+      "chicken_id": "kiwi",
+      "age_days": 36,
+      "age_months": 1.1827758270190354,
+      "prediction_months": 12.6,
+      "within_1_month": false,
+      "min_known_dhash_distance": 18,
+      "sha256": "47d19633ce3ececbfcc1dcf8efa74d340dcf19d3944da06c577f18d7af7ff6bc",
+      "photo_download_url": "https://www.backyardchickens.com/attachments/20210417_152043_hdr-jpg.2788652/",
+      "source_review": "Owner identifies Kiwi as male and records hatch date; capture date is from the photo filename in the post."
+    },
+    {
+      "reference_row": 76,
+      "reported_subject": "Henridot (2026-06-03-04)",
+      "hatch_date": "2026-06-03",
+      "photo_date": "2026-07-21",
+      "image_url": "https://farm.markbarney.net/_next/image?url=%2Fphotos%2Fbirds%2FIMG_7713-henridotta-purpleband12-21jul2026.jpg&w=3840&q=75",
+      "supporting_record_url": "https://farm.markbarney.net/hatches",
+      "chicken_id": "henridot",
+      "age_days": 48,
+      "age_months": 1.5770344360253803,
+      "prediction_months": 17.3,
+      "within_1_month": false,
+      "min_known_dhash_distance": 23,
+      "sha256": "19d07acd19aab3b4d3b78afd9867a74a0beaeaa6e6335de19871740a6e939d88",
+      "photo_download_url": "https://farm.markbarney.net/_next/image?url=%2Fphotos%2Fbirds%2FIMG_7713-henridotta-purpleband12-21jul2026.jpg&w=3840&q=75",
+      "source_review": "Farm ledger identifies cockerel and records hatch and portrait dates."
+    },
+    {
+      "reference_row": 85,
+      "reported_subject": "Serama cockerel",
+      "hatch_date": "2023-04-07",
+      "photo_date": "2023-06-07",
+      "image_url": "https://www.backyardchickens.com/attachments/b776b53c-d892-4a66-bc1d-50e9b6739a64-jpeg.3532887/",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/serama-chicks-and-their-weights-at-a-month-old.1578958/#post-26912773",
+      "chicken_id": "serama-cockerel",
+      "age_days": 61,
+      "age_months": 2.0041479291155877,
+      "prediction_months": 13.8,
+      "within_1_month": false,
+      "min_known_dhash_distance": 20,
+      "sha256": "0d1a5ff0d4fd47aca1a7c814e12d6a43f1b8b38994b83691082fdc2ade8bc5f7",
+      "photo_download_url": "https://www.backyardchickens.com/attachments/b776b53c-d892-4a66-bc1d-50e9b6739a64-jpeg.3532887/",
+      "source_review": "Owner identifies the cockerel and hatch date; the photo is attached to the dated June 7 update."
+    },
+    {
+      "reference_row": 92,
+      "reported_subject": "Kiwi",
+      "hatch_date": "2021-03-12",
+      "photo_date": "2021-07-11",
+      "image_url": "https://www.backyardchickens.com/attachments/20210711_102027_resized-jpg.2788658/",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/kiwi-the-story-of-a-sweet-chick.1486633/#post-24781616",
+      "chicken_id": "kiwi",
+      "age_days": 121,
+      "age_months": 3.975440974147313,
+      "prediction_months": 17.5,
+      "within_1_month": false,
+      "min_known_dhash_distance": 22,
+      "sha256": "e6f42c474c4d44a7e3c88dc892a984832f71367d8075b133a4b9b6caab0dd73a",
+      "photo_download_url": "https://www.backyardchickens.com/attachments/20210711_102027_resized-jpg.2788658/",
+      "source_review": "Owner identifies Kiwi as male and records hatch date; capture date is from the photo filename in the post."
+    },
+    {
+      "reference_row": 93,
+      "reported_subject": "Kiwi",
+      "hatch_date": "2021-03-12",
+      "photo_date": "2021-07-29",
+      "image_url": "https://www.backyardchickens.com/attachments/20210729_171421-jpg.2788660/",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/kiwi-the-story-of-a-sweet-chick.1486633/#post-24781616",
+      "chicken_id": "kiwi",
+      "age_days": 139,
+      "age_months": 4.566828887656831,
+      "prediction_months": 11.6,
+      "within_1_month": false,
+      "min_known_dhash_distance": 20,
+      "sha256": "280e312cd895fe5ecdc173f44ab7ee182ff6a249918c92efb866e88a469334e9",
+      "photo_download_url": "https://www.backyardchickens.com/attachments/20210729_171421-jpg.2788660/",
+      "source_review": "Owner identifies Kiwi as male and records hatch date; capture date is from the photo filename in the post."
+    }
+  ],
+  "excluded": [
+    {
+      "reference_row": 77,
+      "reported_subject": "Henriessa (2026-06-03-01)",
+      "hatch_date": "2026-06-03",
+      "photo_date": "2026-07-21",
+      "image_url": "https://farm.markbarney.net/_next/image?url=%2Fphotos%2Fbirds%2FIMG_7655-henriessa-silver-21jul2026.jpg&w=3840&q=75",
+      "supporting_record_url": "https://farm.markbarney.net/hatches",
+      "reason": "Source describes pullet/hen subjects"
+    },
+    {
+      "reference_row": 78,
+      "reported_subject": "Rhode Island Reds (first hatch)",
+      "hatch_date": "2012-04-30",
+      "photo_date": "2012-06-23",
+      "image_url": "https://jimspetsandpoultry.weebly.com/uploads/5/9/3/7/5937056/4992090.jpg",
+      "supporting_record_url": "https://jimspetsandpoultry.weebly.com/greg-chamness-mohawk-line-rhode-island-red.html",
+      "reason": "Batch photo without an individual rooster verified"
+    },
+    {
+      "reference_row": 79,
+      "reported_subject": "Rhode Island Reds (first hatch)",
+      "hatch_date": "2012-04-30",
+      "photo_date": "2012-06-23",
+      "image_url": "https://jimspetsandpoultry.weebly.com/uploads/5/9/3/7/5937056/7559968.jpg",
+      "supporting_record_url": "https://jimspetsandpoultry.weebly.com/greg-chamness-mohawk-line-rhode-island-red.html",
+      "reason": "Batch photo without an individual rooster verified"
+    },
+    {
+      "reference_row": 86,
+      "reported_subject": "Serama pullet #4",
+      "hatch_date": "2023-04-07",
+      "photo_date": "2023-06-07",
+      "image_url": "https://www.backyardchickens.com/attachments/cbebc980-9371-44ae-a062-8677a01f56a3-jpeg.3532879/",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/serama-chicks-and-their-weights-at-a-month-old.1578958/#post-26912773",
+      "reason": "Source describes pullet/hen subjects"
+    },
+    {
+      "reference_row": 87,
+      "reported_subject": "Serama pullet #2",
+      "hatch_date": "2023-04-06",
+      "photo_date": "2023-06-07",
+      "image_url": "https://www.backyardchickens.com/attachments/e8ebebcd-6a95-48a7-870a-c53356dd50eb-jpeg.3532863/",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/serama-chicks-and-their-weights-at-a-month-old.1578958/#post-26912773",
+      "reason": "Source describes pullet/hen subjects"
+    },
+    {
+      "reference_row": 88,
+      "reported_subject": "Serama pullet #3",
+      "hatch_date": "2023-04-06",
+      "photo_date": "2023-06-07",
+      "image_url": "https://www.backyardchickens.com/attachments/8e6ea962-9a73-4b9e-81a5-e87a306afd11-jpeg.3532874/",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/serama-chicks-and-their-weights-at-a-month-old.1578958/#post-26912773",
+      "reason": "Source describes pullet/hen subjects"
+    },
+    {
+      "reference_row": 89,
+      "reported_subject": "Serama pullet #1",
+      "hatch_date": "2023-04-05",
+      "photo_date": "2023-06-07",
+      "image_url": "https://www.backyardchickens.com/attachments/1dca9c97-875b-43e2-96ea-b779f25c83f4-jpeg.3532858/",
+      "supporting_record_url": "https://www.backyardchickens.com/threads/serama-chicks-and-their-weights-at-a-month-old.1578958/#post-26912773",
+      "reason": "Source describes pullet/hen subjects"
+    },
+    {
+      "reference_row": 90,
+      "reported_subject": "Rhode Island Reds (first hatch)",
+      "hatch_date": "2012-04-30",
+      "photo_date": "2012-07-10",
+      "image_url": "https://jimspetsandpoultry.weebly.com/uploads/5/9/3/7/5937056/794689.jpg",
+      "supporting_record_url": "https://jimspetsandpoultry.weebly.com/greg-chamness-mohawk-line-rhode-island-red.html",
+      "reason": "Batch photo without an individual rooster verified"
+    },
+    {
+      "reference_row": 91,
+      "reported_subject": "Rhode Island Reds (first hatch)",
+      "hatch_date": "2012-04-30",
+      "photo_date": "2012-07-10",
+      "image_url": "https://jimspetsandpoultry.weebly.com/uploads/5/9/3/7/5937056/6697811.jpg",
+      "supporting_record_url": "https://jimspetsandpoultry.weebly.com/greg-chamness-mohawk-line-rhode-island-red.html",
+      "reason": "Batch photo without an individual rooster verified"
+    },
+    {
+      "reference_row": 95,
+      "reported_subject": "Berta",
+      "hatch_date": "2014-03-31",
+      "photo_date": "2014-10-05",
+      "image_url": "https://www.backyardchickens.com/gallery/berta-oct-5-2014-berta-hatched-on-march-31-2014.6843134/full",
+      "supporting_record_url": "https://www.backyardchickens.com/gallery/berta-oct-5-2014-berta-hatched-on-march-31-2014.6843134/",
+      "reason": "Source records dates but does not establish that this bird is a rooster"
+    },
+    {
+      "reference_row": 99,
+      "reported_subject": "Birthday flock (batch)",
+      "hatch_date": "2012-03-31",
+      "photo_date": "2014-03-31",
+      "image_url": "https://www.backyardchickens.com/content/type/61/id/6246650/width/350/height/700",
+      "supporting_record_url": "https://www.backyardchickens.com/articles/my-chickens-birthday-party.66490/",
+      "reason": "Source describes pullet/hen subjects"
+    },
+    {
+      "reference_row": 100,
+      "reported_subject": "Birthday flock (batch)",
+      "hatch_date": "2012-03-31",
+      "photo_date": "2014-03-31",
+      "image_url": "https://www.backyardchickens.com/content/type/61/id/6246651/width/350/height/700",
+      "supporting_record_url": "https://www.backyardchickens.com/articles/my-chickens-birthday-party.66490/",
+      "reason": "Source describes pullet/hen subjects"
+    }
+  ]
+}

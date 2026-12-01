@@ -13,67 +13,24 @@
             <h1 class="h3 mb-1">Farm Locations</h1>
             <p class="text-muted mb-0">View and confirm locations for your main farm and branches.</p>
         </div>
-        <a class="btn btn-outline-primary" href="{% url 'farm_branches' %}">Manage Farms</a>
+        <a class="btn btn-outline-primary" href="{% url 'farm_branches' %}" target="_blank" rel="noopener">Manage Farms</a>
     </header>
     <div class="farm-location-layout">
         <section class="card shadow-sm" aria-labelledby="farmMapTitle">
-            <div class="card-header"><h2 class="h6 mb-0" id="farmMapTitle">Location Map</h2></div>
+            <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                <h2 class="h6 mb-0" id="farmMapTitle">Location Map</h2>
+                <button type="button" id="showAllFarmLocations" class="btn btn-sm btn-outline-primary" disabled>Show All Locations</button>
+            </div>
             <div class="card-body">
-                {% if not pins and not selected %}
-                    <p class="text-muted">The map starts in Cebu. Choose <strong>Locate on Map</strong> to search a saved address.</p>
-                {% endif %}
+                <p id="farmMapEmpty" class="text-muted"{% if pins or selected %} hidden{% endif %}>The map starts in Cebu. Save a complete address or place a pin manually.</p>
                 <p id="farmMapUnavailable" class="text-muted" role="status">Map unavailable. You can still open the saved address in Google Maps.</p>
                 <div id="farmLocationMap" aria-label="Map of your farm and branches" data-tile-url="{{ tile_url }}"
+                    data-google-key="{{ google_browser_key }}" data-owner="{{ request.user.pk }}"
+                    data-locations-url="{% url 'farm_locations' %}" data-csrf="{{ csrf_token }}"
                     data-attribution="{{ tile_attribution }}" data-attribution-url="{{ tile_attribution_url }}" hidden></div>
                 {% if geocoder_attribution %}<p class="small text-muted mt-2 mb-0">{{ geocoder_attribution }}</p>{% endif %}
                 {% if public_place_attribution %}<p class="small text-muted mt-2 mb-0">Locality data from <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo</a> and <a href="https://www.geonames.org/">GeoNames</a>.</p>{% endif %}
-                {% if selected %}
-                <section id="pin-editor" class="mt-3" aria-labelledby="pinEditorTitle">
-                    <h3 id="pinEditorTitle" class="h6">Set location for {{ selected.name }}</h3>
-                    <p class="text-muted mb-2">{{ selected.address|default:'No saved address' }}</p>
-                    {% if selected.needs_review %}
-                        <p class="text-warning-emphasis mb-2">{% if selected.address_changed %}The address changed.{% else %}The previous lookup returned an unverified location.{% endif %} Review the suggested location or move the previous pin before confirming.</p>
-                    {% endif %}
-                    {% if selected.lookup.source == 'public_places' %}
-                        <p class="mb-2">The pin shows the approximate area. Check it and move it if needed before confirming.</p>
-                    {% endif %}
-                    {% if selected.lookup.matches %}
-                        <p class="mb-2">These matches can be approximate. Choose a match, then confirm the pin or move it to the correct spot.</p>
-                        <label class="form-label" for="locationSuggestion">Address matches</label>
-                        <select id="locationSuggestion" class="form-select mb-2" disabled>
-                            {% for match in selected.lookup.matches %}
-                                <option data-latitude="{{ match.latitude }}" data-longitude="{{ match.longitude }}">{{ match.label }}</option>
-                            {% endfor %}
-                        </select>
-                    {% elif selected.lookup.status == 'missing_address' %}
-                        <p class="mb-2">Add an address in Farms to get suggestions, or place the pin manually.</p>
-                    {% elif selected.lookup.status == 'needs_address_components' %}
-                        <p class="mb-2">Add the city or municipality and province in Farms to search for a suggested location.</p>
-                    {% elif selected.lookup.status == 'no_match' %}
-                        <p class="mb-2">No address match was found. Place the pin manually.</p>
-                    {% elif selected.lookup.status == 'unavailable' %}
-                        <p class="mb-2">Address lookup is unavailable. Place the pin manually or try the lookup again.</p>
-                    {% endif %}
-                    <p class="small text-muted">Click or tap the map to place the pin, or drag it to adjust its location.</p>
-                    <form action="{{ selected.action }}" method="post" id="farmPinForm" class="row g-2">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="confirm">
-                        <input type="hidden" name="address_key" value="{{ selected.address_key }}">
-                        {% with match=selected.lookup.matches.0 %}
-                        <input type="hidden" name="latitude" value="{% if match %}{{ match.latitude }}{% else %}{{ selected.latitude|unlocalize|default_if_none:'' }}{% endif %}">
-                        <input type="hidden" name="longitude" value="{% if match %}{{ match.longitude }}{% else %}{{ selected.longitude|unlocalize|default_if_none:'' }}{% endif %}">
-                        {% endwith %}
-                        <div class="col-12 d-flex flex-wrap gap-2">
-                            <button class="btn btn-primary" type="submit" disabled>Confirm Location</button>
-                            {% if selected.google_maps %}
-                                {% if google_maps_enabled %}<a class="btn btn-outline-primary" href="?edit={{ selected.key }}&amp;google={{ selected.key }}#googleMapPreview">Preview in Google Maps</a>
-                                {% else %}<a class="btn btn-outline-primary" href="{{ selected.google_maps }}" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>{% endif %}
-                            {% endif %}
-                            <a class="btn btn-outline-secondary" href="{% url 'farm_locations' %}">Cancel</a>
-                        </div>
-                    </form>
-                </section>
-                {% endif %}
+                <div id="farmLocationEditor">{% include 'includes/farm_pin_editor.html' %}</div>
                 {% if google_preview %}
                 <section id="googleMapPreview" class="mt-3" aria-labelledby="googleMapPreviewTitle">
                     <h3 id="googleMapPreviewTitle" class="h6">Google Maps preview for {{ google_preview.name }}</h3>
@@ -89,46 +46,19 @@
         </section>
         <aside class="card shadow-sm" aria-labelledby="farmLocationListTitle">
             <div class="card-header"><h2 class="h6 mb-0" id="farmLocationListTitle">Your Locations</h2></div>
-            <ul class="list-group list-group-flush farm-location-list">
-                {% for entry in entries %}
-                <li class="list-group-item p-3">
-                    <div class="small text-muted">{{ entry.kind }}</div>
-                    <div class="fw-semibold text-break">{{ entry.name }}</div>
-                    <p class="small text-muted text-break mb-2">{{ entry.address|default:'No saved address' }}</p>
-                    {% if not entry.confirmed %}
-                        <p class="small mb-2">{% if entry.match %}Suggested location · Needs review{% else %}Location not set{% if entry.needs_review %} · Needs review{% endif %}{% endif %}</p>
-                    {% endif %}
-                    <div class="d-flex flex-wrap gap-2">
-                        {% if entry.confirmed %}
-                            <button class="btn btn-sm btn-outline-primary" type="button" data-focus-pin="{{ entry.key }}" hidden>Show Pin</button>
-                            <a class="btn btn-sm btn-outline-secondary" href="?edit={{ entry.key }}#pin-editor">Move Pin</a>
-                        {% elif entry.match %}
-                            <a class="btn btn-sm btn-outline-primary" href="{{ entry.review }}">Review Pin</a>
-                        {% else %}
-                            <form action="{{ entry.action }}" method="post">
-                                {% csrf_token %}<input type="hidden" name="action" value="locate">
-                                <button class="btn btn-sm btn-outline-primary" type="submit">Locate on Map</button>
-                            </form>
-                        {% endif %}
-                        <a class="btn btn-sm btn-outline-secondary" href="{{ entry.details }}">View Details</a>
-                        {% if entry.google_maps %}
-                            {% if google_maps_enabled %}<a class="btn btn-sm btn-outline-secondary" href="?google={{ entry.key }}#googleMapPreview">Preview in Google Maps</a>
-                            {% else %}<a class="btn btn-sm btn-outline-secondary" href="{{ entry.google_maps }}" target="_blank" rel="noopener noreferrer">Google Maps</a>{% endif %}
-                        {% endif %}
-                    </div>
-                </li>
-                {% empty %}
-                    <li class="list-group-item p-3">Create your main farm in <a href="{% url 'farm_branches' %}">Farms</a> to add a location.</li>
-                {% endfor %}
+            <ul class="list-group list-group-flush farm-location-list" id="farmLocationList">
+                {% include 'includes/farm_location_entries.html' %}
             </ul>
         </aside>
     </div>
 </div>
-{{ pins|json_script:'farmLocationPins' }}
-{% if selected %}{{ selected.key|json_script:'selectedFarmLocation' }}{% endif %}
+{{ entries|json_script:'farmLocationEntries' }}
+{% if selected %}{{ selected|json_script:'selectedFarmLocation' }}{% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
-<script src="{% static 'js/farm_locations.js' %}?v=2"></script>
+<script src="{% static 'js/farm_location_updates.js' %}?v=1"></script>
+<script src="{% static 'js/farm_google_map.js' %}?v=1"></script>
+<script src="{% static 'js/farm_locations.js' %}?v=3"></script>
 {% endblock %}

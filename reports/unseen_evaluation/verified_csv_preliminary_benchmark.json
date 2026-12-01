@@ -1,0 +1,173 @@
+{
+  "status": "preliminary_reference_benchmark",
+  "verified_independent_evaluation": false,
+  "source_csv": "SmartPoultry_Roosters_Verified.csv",
+  "source_csv_sha256": "fa2ad5f7e870d3604038c3592adf49b275bed834f4bc84085532317ff16c22f2",
+  "input_rows": 17,
+  "criterion": "Absolute error at most one month, using calendar days divided by 365.2425/12.",
+  "model": {
+    "runtime": "onnx",
+    "model_variant": "finetuned",
+    "checkpoint_sha256": "91ec42527a3d958e75cb105bc31deffa2f96b5ce82aa3e7fd2c8b3d7015bb61c",
+    "inference_files": {
+      "age.onnx": "d1cb8660aba5e8bc2b95058568aff17810b408ae58842893cd16c1c9bbb4383e",
+      "age.json": "df2ef5670609fb7be6b5dc994579994d8ee883f4054daee83594aafac390f791"
+    },
+    "scope": "Age model on eligible photos with known subjects. The web upload and subject detection are outside this score."
+  },
+  "known_decodable_inventory_entries_screened": 15265,
+  "training_exclusion_note": "Exact file and pixel hashes and dHash were checked against the available corpus. Full training lineage and bird-level exclusion are unverified.",
+  "sample_note": "Convenience sample of publicly documented male chickens. Nine candidates share one hatch. It does not represent the full supported age range.",
+  "metrics": {
+    "n": 4,
+    "mae_months": 12.750836259471447,
+    "median_absolute_error_months": 12.702949752561654,
+    "rmse_months": 12.884242843866513,
+    "bias_months": 12.750836259471447,
+    "within_1_month_fraction": 0.0,
+    "within_3_months_fraction": 0.0,
+    "p90_absolute_error_months": 14.75846731965749
+  },
+  "metrics_by_cohort": {
+    "farm.markbarney.net": {
+      "n": 4,
+      "mae_months": 12.750836259471447,
+      "median_absolute_error_months": 12.702949752561654,
+      "rmse_months": 12.884242843866513,
+      "bias_months": 12.750836259471447,
+      "within_1_month_fraction": 0.0,
+      "within_3_months_fraction": 0.0,
+      "p90_absolute_error_months": 14.75846731965749
+    }
+  },
+  "excluded": [
+    {
+      "bird": "Henridot (2026-06-03-04)",
+      "reason": "Bird already included in an earlier reference benchmark"
+    },
+    {
+      "bird": "Birchen smooth Serama cockerel",
+      "reason": "Bird already included in an earlier reference benchmark"
+    },
+    {
+      "bird": "Horstabird (2026-06-03-03)",
+      "reason": "Bird already included in an earlier reference benchmark"
+    },
+    {
+      "bird": "Blue Laced Red Wyandotte chick #1",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "Blue Laced Red Wyandotte chick #2",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "Blue Laced Red Wyandotte chick #3 (runt)",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "Easter Egger chick #1",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "Mottled Cochin chick #3",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "White Crested Black Polish chick #2",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "White Frizzled Cochin chick #2",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "White Frizzled Cochin chick #3",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "White Silkie chick #1",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    },
+    {
+      "bird": "Crele OEGB cockerel in July 16 photo",
+      "reason": "Unable to retrieve source image",
+      "detail": "HTTP Error 403: Forbidden"
+    }
+  ],
+  "predictions": [
+    {
+      "bird": "Birdthazar (2026-05-16-01)",
+      "hatch_date": "2026-05-16",
+      "photo_date": "2026-06-23",
+      "age_months": 1.2484855951867595,
+      "prediction_months": 11.7,
+      "absolute_error_months": 10.45151440481324,
+      "source": "https://farm.markbarney.net/flock/birdthazar",
+      "age_evidence": "https://farm.markbarney.net/hatches",
+      "image_url": "https://farm.markbarney.net/_next/image?url=%2Fphotos%2Fbirds%2FIMG_6268-birdthazar-23jun2026.jpg&w=3840&q=75",
+      "sha256": "0b893233fa2c9f2d221b5e3f34a7e2b0b9b701c3e80d6baf3a0a086995ccde1a",
+      "pixel_sha256": "dd3dee0fa61878af7298c22fadd41bf2bd646525cdaffb72a49dc1228a1cfba3",
+      "dhash": "387251e383c61c30",
+      "nearest_known_dhash_distance": 22,
+      "cohort": "farm.markbarney.net"
+    },
+    {
+      "bird": "Henriello (2026-05-16-02)",
+      "hatch_date": "2026-05-16",
+      "photo_date": "2026-06-23",
+      "age_months": 1.2484855951867595,
+      "prediction_months": 12.8,
+      "absolute_error_months": 11.551514404813242,
+      "source": "https://farm.markbarney.net/flock/henriello",
+      "age_evidence": "https://farm.markbarney.net/hatches",
+      "image_url": "https://farm.markbarney.net/photos/birds/IMG_6283-henriella-23jun2026.jpg",
+      "sha256": "e4c4793cd1f459b9398868000986792d53f9ad759db4a76d5c8c87ca2cc53de9",
+      "pixel_sha256": "a9a8b21a344e846683e8266be0a4dee790af600e28911103ef6fb690bbec78d0",
+      "dhash": "5271f9f9b1b9b97c",
+      "nearest_known_dhash_distance": 19,
+      "cohort": "farm.markbarney.net"
+    },
+    {
+      "bird": "Birddor (2026-04-06-01)",
+      "hatch_date": "2026-04-06",
+      "photo_date": "2026-05-20",
+      "age_months": 1.445614899689932,
+      "prediction_months": 15.3,
+      "absolute_error_months": 13.854385100310068,
+      "source": "https://farm.markbarney.net/flock/birddor",
+      "age_evidence": "https://farm.markbarney.net/flock",
+      "image_url": "https://farm.markbarney.net/_next/image?url=%2Fphotos%2Fmay-2026%2Fbirdadette-may20-portrait.jpg&w=3840&q=75",
+      "sha256": "c3a73e97223d4e2d014631dbc2285dc4761aaffce2c189d72dd6264ed88417d7",
+      "pixel_sha256": "cd360656ebf30132c64b37b4fbda98ffa257ca8f8e6850869adb10fe6699ecd5",
+      "dhash": "1b789dbcb8b0642c",
+      "nearest_known_dhash_distance": 22,
+      "cohort": "farm.markbarney.net"
+    },
+    {
+      "bird": "Birdimir (2026-06-02-01)",
+      "hatch_date": "2026-06-02",
+      "photo_date": "2026-09-06",
+      "age_months": 3.1540688720507606,
+      "prediction_months": 18.3,
+      "absolute_error_months": 15.14593112794924,
+      "source": "https://farm.markbarney.net/flock/birdimir",
+      "age_evidence": "https://farm.markbarney.net/hatches",
+      "image_url": "https://farm.markbarney.net/_next/image?url=%2Fphotos%2Fbirds%2FIMG_9587-birdimir-speckled-white-06sep2026.jpg&w=3840&q=75",
+      "sha256": "64cfcf075ada5e90323838525d1006a3cfd5a7390dec9cce6a0370785e26c71b",
+      "pixel_sha256": "fa9575d17799f59f197307a42ba23dc70c8f607d5ec2c2268b0b4426afb3e110",
+      "dhash": "e1ccdc1e9b7463ec",
+      "nearest_known_dhash_distance": 21,
+      "cohort": "farm.markbarney.net"
+    }
+  ]
+}

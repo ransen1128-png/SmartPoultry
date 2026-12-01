@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404, render, redirect
+from django.template.loader import render_to_string
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
@@ -562,7 +563,7 @@ def farm_branches(request):
     from .branch_management import (
         ADDRESS_COMPONENT_ERROR, ADDRESS_FIELDS, branch_context, branch_page, multiple_address_values,
     )
-    from .farm_locations import address_changed, address_key, lookup_after_save
+    from .farm_locations import address_changed, address_key, location_entry, lookup_after_save
 
     farm = None
     try:
@@ -616,11 +617,13 @@ def farm_branches(request):
                     messages.error(request, 'Unable to create farm profile. Please check your input.')
         else:
             if request.POST.get('action') == 'update_farm_address':
+                json_request = 'application/json' in request.headers.get('Accept', '')
+                error = ''
                 address = {field: request.POST.get(field, '').strip() for field in ADDRESS_FIELDS}
                 if any(multiple_address_values(part) for part in address.values()):
-                    messages.error(request, ADDRESS_COMPONENT_ERROR)
+                    error = ADDRESS_COMPONENT_ERROR
                 elif any(len(part) > 120 for part in address.values()) or not all(address[field] for field in ADDRESS_FIELDS[:3]):
-                    messages.error(request, 'Enter one province, city or municipality, and barangay, each up to 120 characters.')
+                    error = 'Enter one province, city or municipality, and barangay, each up to 120 characters.'
                 else:
                     with transaction.atomic():
                         farm = get_object_or_404(Farm.objects.select_for_update(), pk=farm.pk, owner=request.user)
@@ -629,10 +632,20 @@ def farm_branches(request):
                             setattr(farm, field, value)
                         changed = address_changed(farm, previous_address)
                         farm.save(update_fields=[*address, 'confirmed_location_address', 'location_suggestions', 'updated_at'])
-                        if changed:
+                        if changed and not (json_request and request.headers.get('X-Farm-Live-Lookup') == '1'):
                             lookup_after_save(farm)
+                    if json_request:
+                        context = branch_context(request, farm, query=request.POST.get('q', ''),
+                                                 status=request.POST.get('status_filter', ''))
+                        return JsonResponse({'message': 'Farm address updated successfully.',
+                            'location': location_entry(farm, 'farm'), 'query': context['query'],
+                            'status_filter': context['status_filter'], 'has_branches': context['has_branches'],
+                            'html': render_to_string('includes/farm_branch_list.html', context, request=request)})
                     messages.success(request, 'Farm address updated successfully.')
                     return redirect('farm_branches')
+                if json_request:
+                    return JsonResponse({'error': error}, status=400)
+                messages.error(request, error)
                 return render(request, 'farm_branches.html', branch_context(request, farm))
 
     if farm:

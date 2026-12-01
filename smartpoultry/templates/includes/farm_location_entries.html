@@ -1,0 +1,29 @@
+                {% for entry in entries %}
+                <li class="list-group-item p-3" data-location-entry="{{ entry.key }}">
+                    <div class="small text-muted">{{ entry.kind }}</div>
+                    <div class="fw-semibold text-break">{{ entry.name }}</div>
+                    <p class="small text-muted text-break mb-2">{{ entry.address|default:'No saved address' }}</p>
+                    <p class="small mb-2" data-location-status role="status">{% if entry.match %}Suggested location · Needs review{% elif not entry.confirmed %}Pin not placed{% endif %}</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        {% if entry.confirmed %}
+                            <button class="btn btn-sm btn-outline-primary" type="button" data-focus-pin="{{ entry.key }}" hidden>Show Pin</button>
+                            <a class="btn btn-sm btn-outline-secondary" href="{{ entry.review }}" data-edit-pin="{{ entry.key }}">Move Pin</a>
+                        {% elif entry.match %}
+                            <a class="btn btn-sm btn-outline-primary" href="{{ entry.review }}" data-edit-pin="{{ entry.key }}">Confirm location</a>
+                        {% else %}
+                            <form action="{{ entry.action }}" method="post" data-locate-pin="{{ entry.key }}">
+                                {% csrf_token %}<input type="hidden" name="action" value="locate">
+                                <button class="btn btn-sm btn-outline-primary" type="submit">{% if entry.lookup %}Retry{% else %}Locate on Map{% endif %}</button>
+                            </form>
+                            <a class="btn btn-sm btn-outline-secondary" href="{{ entry.review }}" data-edit-pin="{{ entry.key }}">Place pin manually</a>
+                        {% endif %}
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ entry.details }}">View Details</a>
+                        {% if entry.google_maps %}
+                            {% if google_maps_enabled %}<a class="btn btn-sm btn-outline-secondary" href="?google={{ entry.key }}#googleMapPreview">Preview in Google Maps</a>
+                            {% else %}<a class="btn btn-sm btn-outline-secondary" href="{{ entry.google_maps }}" target="_blank" rel="noopener noreferrer">Google Maps</a>{% endif %}
+                        {% endif %}
+                    </div>
+                </li>
+                {% empty %}
+                    <li class="list-group-item p-3">Create your main farm in <a href="{% url 'farm_branches' %}">Farms</a> to add a location.</li>
+                {% endfor %}

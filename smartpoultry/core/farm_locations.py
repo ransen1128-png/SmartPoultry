@@ -10,9 +10,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import transaction
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 
 from .models import Branch, Farm
@@ -40,6 +42,9 @@ def address_changed(record, previous_key):
 
 def confirmed(record):
     prior_match = record.location_suggestions
+    if prior_match.get('source') == 'google' and prior_match.get('place_id'):
+        return (google_enabled() and prior_match.get('status') in {'auto_confirmed', 'confirmed'}
+                and record.confirmed_location_address == address_key(record))
     if prior_match and not prior_match.get('matched_property'):
         return False
     return (record.latitude is not None and record.longitude is not None
@@ -195,15 +200,64 @@ def stored_suggestions(record):
     return cached if cached.get('address_key') == address_key(record) else {}
 
 
+def google_enabled():
+    return bool(settings.GOOGLE_MAPS_BROWSER_API_KEY and settings.GOOGLE_MAPS_GEOCODING_API_KEY)
+
+
+def lookup_enabled():
+    return bool(google_enabled() or settings.FARM_GEOCODER_URL or settings.FARM_PUBLIC_PLACE_LOOKUP)
+
+def complete_address(record):
+    return all(value.strip() for value in (record.province, record.city, record.barangay))
+
+
+def google_lookup(record):
+    """Keep Google's place IDs, and resolve coordinates on the Google map."""
+    try:
+        response = requests.get('https://maps.googleapis.com/maps/api/geocode/json', params={
+            'address': lookup_address(record), 'components': 'country:PH',
+            'key': settings.GOOGLE_MAPS_GEOCODING_API_KEY,
+        }, timeout=(2, 4), allow_redirects=False)
+        response.raise_for_status()
+        payload = response.json() if response.status_code == 200 else {}
+    except (requests.RequestException, ValueError):
+        payload = {}
+    if not isinstance(payload, dict) or payload.get('status') not in {'OK', 'ZERO_RESULTS'}:
+        return {'status': 'unavailable', 'matches': [], 'source': 'google'}
+    results = payload.get('results')
+    if not isinstance(results, list):
+        results = []
+    matches = []
+    exact = False
+    for item in results[:5]:
+        if not isinstance(item, dict) or not isinstance(item.get('place_id'), str) or not item['place_id']:
+            continue
+        components = [part for part in (item.get('address_components') or []) if isinstance(part, dict)]
+        if not any('country' in (part.get('types') or []) and part.get('short_name') == 'PH' for part in components):
+            continue
+        matches.append({'place_id': item['place_id']})
+        places = {place_words(str(part.get('long_name') or '')) for part in components}
+        exact = (
+            complete_address(record) and len(results) == 1 and not item.get('partial_match')
+            and (item.get('geometry') or {}).get('location_type') == 'ROOFTOP'
+            and all(place_words(value) in places for value in (record.province, record.city, record.barangay, record.sitio) if value)
+        )
+    if exact:
+        return {'status': 'auto_confirmed', 'place_id': matches[0]['place_id'], 'source': 'google'}
+    return {'status': 'suggested' if matches else 'no_match', 'matches': matches, 'source': 'google'}
+
+
 def refresh_suggestions(record, *, retry=False):
     current = stored_suggestions(record)
     if confirmed(record) or current.get('status') == 'suggested' or (
-        not retry and current.get('status') in {'no_match', 'missing_address'}
+        not retry and current.get('status') in {'no_match', 'missing_address', 'unavailable', 'needs_address_components'}
     ):
         return
     key = address_key(record)
-    result = geocode(lookup_address(record))
-    if settings.FARM_PUBLIC_PLACE_LOOKUP and result['status'] in {'unavailable', 'no_match'}:
+    address = lookup_address(record)
+    use_google = google_enabled() and bool(address)
+    result = google_lookup(record) if use_google else geocode(address)
+    if not use_google and settings.FARM_PUBLIC_PLACE_LOOKUP and result['status'] in {'unavailable', 'no_match'}:
         result = public_place_lookup(record)
     # Fetch remotely outside the transaction. Discard the response if the
     # address or confirmation changed while the provider was working.
@@ -211,7 +265,12 @@ def refresh_suggestions(record, *, retry=False):
         saved = type(record).objects.select_for_update().filter(pk=record.pk).first()
         if saved and address_key(saved) == key and not confirmed(saved):
             match = exact_match(saved, result)
-            if match:
+            if result['status'] == 'auto_confirmed':
+                saved.latitude = saved.longitude = None
+                saved.confirmed_location_address = key
+                saved.location_suggestions = {'address_key': key, **result}
+                saved.save(update_fields=['latitude', 'longitude', 'confirmed_location_address', 'location_suggestions'])
+            elif match:
                 saved.latitude = Decimal(match['latitude'])
                 saved.longitude = Decimal(match['longitude'])
                 saved.confirmed_location_address = key
@@ -225,11 +284,11 @@ def refresh_suggestions(record, *, retry=False):
 
 
 def lookup_after_save(record):
-    if lookup_address(record) and (settings.FARM_GEOCODER_URL or settings.FARM_PUBLIC_PLACE_LOOKUP):
+    if lookup_address(record) and lookup_enabled():
         transaction.on_commit(lambda: refresh_suggestions(record), robust=True)
 
 
-def location_entry(record, kind):
+def location_entry(record, kind, *, allow_legacy_lookup=False):
     key = f'{kind}-{record.pk}'
     is_confirmed = confirmed(record)
     suggestions = stored_suggestions(record)
@@ -243,6 +302,9 @@ def location_entry(record, kind):
         'review': f'?edit={key}#pin-editor',
         'google_maps': f'https://www.google.com/maps/search/?{urlencode({"api": 1, "query": address})}' if address else '',
         'match': match,
+        'place_id': suggestions.get('place_id') if is_confirmed else None,
+        'auto_lookup': bool(address and (allow_legacy_lookup or complete_address(record))
+                            and lookup_enabled() and not is_confirmed and not suggestions),
         'confirmed': is_confirmed, 'needs_review': record.latitude is not None and not is_confirmed,
         'address_changed': record.confirmed_location_address != address_key(record),
         'latitude': record.latitude, 'longitude': record.longitude,
@@ -250,16 +312,22 @@ def location_entry(record, kind):
     }
 
 
+@never_cache
 @login_required(login_url='login')
 @require_safe
 def locations_page(request):
     farm = Farm.objects.filter(owner=request.user).first()
     entries = []
     if farm:
-        entries = [location_entry(farm, 'farm')]
-        entries.extend(location_entry(branch, 'branch') for branch in farm.branches.all())
+        entries = [location_entry(farm, 'farm', allow_legacy_lookup=True)]
+        entries.extend(location_entry(branch, 'branch', allow_legacy_lookup=True) for branch in farm.branches.all())
     selected = next((entry for entry in entries if entry['key'] == request.GET.get('edit')), None)
     google_maps_enabled = bool(settings.GOOGLE_MAPS_EMBED_API_KEY)
+    if 'application/json' in request.headers.get('Accept', ''):
+        context = {'entries': entries, 'selected': selected, 'google_maps_enabled': google_maps_enabled}
+        return JsonResponse({'entries': entries, 'selected': selected,
+            'list_html': render_to_string('includes/farm_location_entries.html', context, request=request),
+            'editor_html': render_to_string('includes/farm_pin_editor.html', context, request=request)})
     google_preview = None
     if google_maps_enabled:
         selected_key = request.GET.get('google')
@@ -271,14 +339,15 @@ def locations_page(request):
     for entry in entries:
         if not entry['confirmed'] and not entry['match']:
             continue
-        pin = {field: entry[field] for field in ('key', 'name', 'address', 'details', 'latitude', 'longitude')}
+        pin = {field: entry[field] for field in ('key', 'name', 'address', 'details', 'latitude', 'longitude', 'place_id')}
         if not entry['confirmed']:
-            pin.update(latitude=entry['match']['latitude'], longitude=entry['match']['longitude'],
-                       review=entry['review'])
+            pin.update({field: entry['match'].get(field) for field in ('latitude', 'longitude', 'place_id')})
+            pin['review'] = entry['review']
         pins.append(pin)
     return render(request, 'farm_locations.html', {
         'entries': entries, 'selected': selected, 'pins': pins,
         'google_maps_enabled': google_maps_enabled, 'google_preview': google_preview,
+        'google_browser_key': settings.GOOGLE_MAPS_BROWSER_API_KEY if google_enabled() else '',
         'tile_url': settings.FARM_MAP_TILE_URL,
         'tile_attribution': settings.FARM_MAP_TILE_ATTRIBUTION,
         'tile_attribution_url': settings.FARM_MAP_TILE_ATTRIBUTION_URL,
@@ -305,8 +374,11 @@ def update_location(request, kind, pk):
     record = get_record(request.user, kind, pk)
     edit_url = f"{reverse('farm_locations')}?edit={kind}-{pk}#pin-editor"
     action = request.POST.get('action')
+    json_request = 'application/json' in request.headers.get('Accept', '')
     if action == 'locate':
-        refresh_suggestions(record, retry=True)
+        refresh_suggestions(record, retry=request.POST.get('automatic') != '1')
+        if json_request:
+            return JsonResponse({'entry': location_entry(get_record(request.user, kind, pk), kind)})
         record.refresh_from_db()
         if confirmed(record):
             messages.success(request, f'Location found and saved for {record.name}. Use Move Pin if it needs adjusting.')
@@ -316,7 +388,10 @@ def update_location(request, kind, pk):
         raise Http404
 
     form = PinForm(request.POST)
-    if not form.is_valid():
+    place_id = request.POST.get('place_id', '')
+    if not place_id and not form.is_valid():
+        if json_request:
+            return JsonResponse({'error': 'Place the pin on the map before confirming the location.'}, status=400)
         messages.error(request, 'Place the pin on the map before confirming the location.')
         return redirect(edit_url)
 
@@ -327,13 +402,29 @@ def update_location(request, kind, pk):
         record = get_record(request.user, kind, pk, lock=True)
         key = address_key(record)
         if request.POST.get('address_key') != key:
+            if json_request:
+                return JsonResponse({'error': 'The saved address changed. Review it before saving a pin.'}, status=409)
             messages.error(request, 'The saved address changed. Review it before saving a pin.')
             return redirect(edit_url)
-        record.latitude = form.cleaned_data['latitude']
-        record.longitude = form.cleaned_data['longitude']
+        suggestions = stored_suggestions(record)
+        if place_id:
+            allowed = {match.get('place_id') for match in suggestions.get('matches', [])}
+            allowed.add(suggestions.get('place_id'))
+            if not google_enabled() or place_id not in allowed:
+                if json_request:
+                    return JsonResponse({'error': 'This suggestion changed. Locate the address again.'}, status=409)
+                messages.error(request, 'This suggestion changed. Locate the address again.')
+                return redirect(edit_url)
+            record.latitude = record.longitude = None
+            record.location_suggestions = {'status': 'confirmed', 'source': 'google', 'address_key': key, 'place_id': place_id}
+        else:
+            record.latitude = form.cleaned_data['latitude']
+            record.longitude = form.cleaned_data['longitude']
+            record.location_suggestions = {}
         record.confirmed_location_address = key
-        record.location_suggestions = {}
         record.save(update_fields=['latitude', 'longitude', 'confirmed_location_address', 'location_suggestions'])
 
+    if json_request:
+        return JsonResponse({'entry': location_entry(record, kind)})
     messages.success(request, f'Location saved for {record.name}.')
     return redirect('farm_locations')

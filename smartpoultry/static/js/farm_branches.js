@@ -3,6 +3,8 @@
     const list = document.getElementById('branchList');
     const search = document.getElementById('branchSearchForm');
     if (!list || !search) return;
+    const lookupStatus = document.getElementById('farmLookupStatus');
+    let lookupSequence = 0;
     const pending = new WeakSet();
     document.addEventListener('hidden.bs.modal', event => {
         if (event.target.id !== 'addBranchModal') return;
@@ -63,7 +65,8 @@
         data.set('status_filter', search.elements.status.value);
         try {
             const response = await fetch(form.getAttribute('action'), {method:'POST',body:data,
-                headers:{'Accept':'application/json','X-CSRFToken':form.elements.csrfmiddlewaretoken.value}});
+                headers:{'Accept':'application/json','X-CSRFToken':form.elements.csrfmiddlewaretoken.value,
+                    'X-Farm-Live-Lookup':'1'}});
             if (response.redirected || !response.headers.get('content-type')?.includes('application/json') || response.status >= 500) throw new Error('unconfirmed');
             const result = await response.json();
             if (!response.ok) {
@@ -75,15 +78,39 @@
             revision++;searchController?.abort();
             await closeSavedForm(form);
             updateList(result);
+            if (form.matches('.farm-address-form')) {
+                document.getElementById('farmAddressWarning')?.remove();
+                document.getElementById('farmAddressDescription').textContent = 'Manage the saved address for your main farm.';
+            }
             if (form.id === 'addBranchForm') form.reset();
             const url = new URL(location.href);
             syncFilters(url, result);
             history.replaceState(null,'',url);
             SmartPoultry.notify({type:'success',title:result.message,message:'Your farm branch list has been updated.'});
+            if (result.location) updateLocation(result.location, form.elements.csrfmiddlewaretoken.value);
+            if (result.removed_location) farmLocationUpdates.send(result.removed_location);
         } catch (_) {
             SmartPoultry.notify({type:'error',title:'Connection Error!',message:'The result could not be confirmed. Check your branch list before retrying.'});
         } finally {pending.delete(form);buttons.forEach(button=>button.disabled=false);}
     });
+    async function updateLocation(entry, csrf) {
+        const sequence = ++lookupSequence;
+        farmLocationUpdates.send(entry.key, entry.auto_lookup);
+        if (!entry.auto_lookup) {
+            lookupStatus.textContent = entry.confirmed || entry.match ? '' : 'Pin not placed. Open Farm Locations to retry or place it manually.';
+            return;
+        }
+        lookupStatus.textContent = 'Locating address…';
+        try {
+            const result = await farmLocationUpdates.lookup(entry, csrf, true);
+            if (sequence === lookupSequence) lookupStatus.textContent = result.confirmed ? 'Location saved.'
+                : result.match ? 'Suggested pin ready. Confirm location in Farm Locations.' : 'Pin not placed. Open Farm Locations to retry or place it manually.';
+        } catch (_) {
+            if (sequence === lookupSequence) lookupStatus.textContent = 'Pin not placed. Open Farm Locations to retry or place it manually.';
+        } finally {
+            farmLocationUpdates.send(entry.key);
+        }
+    }
     function syncFilters(url, result) {
         for (const [name, value] of [['q', result.query], ['status', result.status_filter]]) {
             if (value) url.searchParams.set(name, value);
