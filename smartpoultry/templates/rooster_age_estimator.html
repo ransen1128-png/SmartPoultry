@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="page-heading estimator-heading">
-    <div class="workspace-title"><span class="workspace-icon" aria-hidden="true"><i class="bi bi-magic"></i></span><div><h1>Chicken Age Estimator</h1><p>Estimate a chicken's age using spur analysis.</p></div></div>
+    <div class="workspace-title"><span class="workspace-icon" aria-hidden="true"><i class="bi bi-magic"></i></span><div><h1 class="d-flex flex-wrap align-items-center gap-2">Chicken Age Estimator <span class="badge rounded-pill fs-6 fw-semibold" style="background:#e7f0ff;color:#0b5ed7;border:1px solid #b6d0fb" title="Accuracy is being validated against verified-age photos of new birds.">Accuracy under validation</span></h1><p>Estimate a chicken's age using spur analysis.</p></div></div>
     <a class="btn btn-outline-primary btn-sm" href="{% url 'spur_cache_connection' %}"><i class="bi bi-layers me-1" aria-hidden="true"></i>Spur Cache</a>
 </div>
 <div class="estimator-hint"><i class="bi bi-info-circle-fill" aria-hidden="true"></i>Use a clear photograph of a chicken or a close-up of a chicken's leg and spur. Choose a JPEG, PNG, or WebP file. Age estimation was developed using rooster photographs with age labels from 1 to 24 months.</div>
