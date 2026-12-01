@@ -25,7 +25,6 @@
         </section>
         <section class="estimator-panel estimator-options" aria-labelledby="estimatorOptionsTitle">
             <h2 id="estimatorOptionsTitle">Analysis Options</h2>
-            {% include 'includes/estimator_dates.html' with prefix='upload' hatch=hatch_date_input capture=photo_date_input %}
             {% if date_error %}<p class="text-danger" role="alert">{{ date_error }}</p>{% endif %}
             <div class="estimator-option"><label for="useCalibration"><input id="useCalibration" class="form-check-input me-2" type="checkbox" aria-controls="calibrationFields" aria-expanded="false">Optional measurement calibration</label><button type="button" class="record-help-button" data-record-help="calibrationHelp" data-help-title="Measurement calibration" aria-label="About measurement calibration"><i class="bi bi-info-circle-fill" aria-hidden="true"></i></button></div>
             <div id="calibrationFields" class="mb-3" hidden>
@@ -94,7 +93,6 @@
                 <form method="post" action="{% url 'rooster_age_estimator' %}" data-estimator-form>
                     {% csrf_token %}
                     <input type="hidden" name="reanalyze_estimate_id" value="{{ result.id }}">
-                    {% include 'includes/estimator_dates.html' with prefix='saved' hatch=result.age_eligibility.hatch_date|default:'' capture=result.age_eligibility.photo_date|default:'' %}
                     {% if spur_api_available %}
                         <label class="d-block mb-2"><input type="checkbox" name="use_spur_api" checked> Combined analysis: local models + Gemini for missed spur regions. Sends the photo to Gemini only when needed.</label>
                     {% endif %}

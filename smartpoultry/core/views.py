@@ -1290,7 +1290,7 @@ def rooster_age_estimator_view(request):
         if photos:
             try:
                 age_eligibility = assess_age_range(hatch_date_input, photo_date_input, today)
-                if age_eligibility['status'] != 'unknown' and len(photos) != 1:
+                if age_eligibility.get('source') != 'photo' and len(photos) != 1:
                     raise ValueError('Upload one photo at a time when using hatch and photo dates.')
             except ValueError as error:
                 date_error = str(error)

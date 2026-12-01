@@ -17,9 +17,9 @@ def _month_anniversary(day, months):
 
 
 def assess_age_range(hatch_input, photo_input, today):
-    """Use owner-supplied dates, since the vision detectors cannot verify age."""
+    """Check owner-supplied dates when given; without dates the photo is estimated from the image alone."""
     if not hatch_input and not photo_input:
-        return {'status': 'unknown'}
+        return {'status': 'supported', 'source': 'photo'}
     try:
         hatch_date = date.fromisoformat(hatch_input)
         photo_date = date.fromisoformat(photo_input)
