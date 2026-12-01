@@ -86,6 +86,28 @@ class FarmBranchesTests(TestCase):
         self.assertEqual(self.farm.display_address, 'Upper Hill, Lahug, Cebu City, Cebu')
         self.assertEqual(self.farm.address, 'Original address')
 
+    def test_save_main_farm_accepts_a_parenthesized_barangay_alias(self):
+        self.assertRedirects(self.client.post(self.url, {
+            'action': 'update_farm_address', 'province': 'Cebu', 'city': 'Toledo City',
+            'barangay': 'Don Juan Climaco Sr. , (Magdugo)', 'sitio': 'Busya',
+        }), self.url)
+        self.farm.refresh_from_db()
+        self.assertEqual(self.farm.barangay, 'Don Juan Climaco Sr. , (Magdugo)')
+        self.assertEqual(self.farm.sitio, 'Busya')
+        self.assertEqual(self.farm.address, 'Original address')
+        self.assertFalse(self.farm.address_needs_completion)
+
+    def test_invalid_main_farm_address_shows_only_address_validation(self):
+        response = self.client.post(self.url, {
+            'action': 'update_farm_address', 'province': 'Cebu', 'city': 'Toledo City',
+            'barangay': 'Lahug, Poblacion', 'sitio': 'Busya',
+        })
+        self.assertContains(response, 'Enter one place per address field.')
+        self.assertContains(response, 'value="Lahug, Poblacion"')
+        self.assertNotContains(response, 'Invalid branch action.')
+        self.farm.refresh_from_db()
+        self.assertEqual(self.farm.display_address, 'Original address')
+
     def test_first_and_subsequent_branches_preserve_original_farm_and_order(self):
         for name in ('Zulu Branch','Alpha Branch'):
             response=self.post(branch_name=name)

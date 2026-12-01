@@ -559,6 +559,9 @@ def feedback_view(request):
 @login_required(login_url='login')
 def farm_branches(request):
     """List and create branches for the user's farm."""
+    from .branch_management import (
+        ADDRESS_COMPONENT_ERROR, ADDRESS_FIELDS, branch_context, branch_page, multiple_address_values,
+    )
     from .farm_locations import address_changed, address_key, lookup_after_save
 
     farm = None
@@ -578,7 +581,6 @@ def farm_branches(request):
                 farm_date = None
             contact_email = request.POST.get('contact_email', '').strip()
             contact_phone = request.POST.get('contact_phone', '').strip()
-            from .branch_management import ADDRESS_COMPONENT_ERROR, ADDRESS_FIELDS, multiple_address_values
             address_parts = {field: request.POST.get(field, '').strip() for field in ADDRESS_FIELDS}
 
             if not farm_name or not established_date or not contact_email or not contact_phone:
@@ -614,7 +616,6 @@ def farm_branches(request):
                     messages.error(request, 'Unable to create farm profile. Please check your input.')
         else:
             if request.POST.get('action') == 'update_farm_address':
-                from .branch_management import ADDRESS_COMPONENT_ERROR, ADDRESS_FIELDS, multiple_address_values
                 address = {field: request.POST.get(field, '').strip() for field in ADDRESS_FIELDS}
                 if any(multiple_address_values(part) for part in address.values()):
                     messages.error(request, ADDRESS_COMPONENT_ERROR)
@@ -632,11 +633,8 @@ def farm_branches(request):
                             lookup_after_save(farm)
                     messages.success(request, 'Farm address updated successfully.')
                     return redirect('farm_branches')
-            else:
-                from .branch_management import branch_page
-                return branch_page(request, farm)
+                return render(request, 'farm_branches.html', branch_context(request, farm))
 
-    from .branch_management import branch_page, branch_context
     if farm:
         return branch_page(request, farm)
     return render(request, 'farm_branches.html', branch_context(request, farm))

@@ -1,4 +1,6 @@
 """Owner-scoped branch management; the parent Farm is the original main location."""
+import re
+
 from django import forms
 from django.contrib import messages
 from django.db import transaction
@@ -18,7 +20,10 @@ ADDRESS_COMPONENT_ERROR = 'Enter one place per address field.'
 
 
 def multiple_address_values(value):
-    return any(delimiter in value for delimiter in (',', ';', '\n', '\r'))
+    if any(delimiter in value for delimiter in (';', '\n', '\r')):
+        return True
+    # A trailing parenthesized alias can be part of a single place name.
+    return ',' in value and not re.fullmatch(r'[^,()]+,[ \t]*\([^,()]+\)', value)
 
 class BranchForm(forms.Form):
     branch_name = forms.CharField(label='Branch Name', max_length=255)
