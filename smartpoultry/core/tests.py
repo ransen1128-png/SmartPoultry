@@ -9,6 +9,7 @@ import re
 import shutil
 import tempfile
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
@@ -46,6 +47,7 @@ class RegistrationTests(TestCase):
         GMAIL_OAUTH_CLIENT_SECRET='test-secret',
         GMAIL_OAUTH_REFRESH_TOKEN='test-refresh',
         PASSWORD_RESET_BASE_URL='https://smartpoultry.example',
+        PASSWORD_RESET_METHOD='email',
     )
     @patch('core.email_backend.urlopen')
     def test_registration_sends_verification_through_the_admin_gmail_account(self, opener):
@@ -67,6 +69,68 @@ class RegistrationTests(TestCase):
         self.assertFalse(get_user_model().objects.filter(email='gmail-test-owner@gmail.com').exists())
         code = re.search(r'\b[0-9]{6}\b', mime.get_content())[0]
         self.assertRedirects(self.client.post(reverse('register_code'), {'code': code}), reverse('register_complete'))
+
+        users = get_user_model().objects
+        pending = users.create_user(
+            'gmail-pending', 'gmail-pending@example.com', 'Password123!',
+            is_active=False, email_verification_pending=True,
+        )
+        owner = users.create_user('gmail-reset', 'gmail-reset@example.com', 'Password123!')
+        for route, recipient, redirect_to, link_path in (
+            ('resend_registration', pending, 'resend_registration', '/register/verify/'),
+            ('forgot_password', owner, 'password_reset_done', '/reset-password/'),
+        ):
+            with self.subTest(flow=route):
+                opener.reset_mock()
+                opener.return_value.__enter__.return_value.read.side_effect = [
+                    b'{"access_token":"test-access-token"}', b'{"id":"sent-message"}',
+                ]
+                self.assertRedirects(self.client.post(reverse(route), {'email': recipient.email}), reverse(redirect_to))
+                sent = opener.call_args.args[0]
+                mime = BytesParser(policy=policy.default).parsebytes(
+                    urlsafe_b64decode(json.loads(sent.data)['raw']),
+                )
+                self.assertEqual(mime['To'].addresses[0].addr_spec, recipient.email)
+                self.assertIn(f'https://smartpoultry.example{link_path}', mime.get_content())
+
+    @override_settings(
+        EMAIL_BACKEND='core.email_backend.GmailEmailBackend',
+        GMAIL_OAUTH_CLIENT_ID='test-client',
+        GMAIL_OAUTH_CLIENT_SECRET='test-secret',
+        GMAIL_OAUTH_REFRESH_TOKEN='test-refresh',
+    )
+    @patch('core.email_backend.urlopen')
+    def test_gmail_refreshes_after_rejection_and_reports_revoked_tokens_safely(self, opener):
+        from core.email_backend import GMAIL_SEND_URL, GOOGLE_TOKEN_URL
+
+        response = opener.return_value.__enter__.return_value
+        response.read.side_effect = [b'{"access_token":"stale"}', b'{"access_token":"fresh"}', b'{"id":"sent"}']
+        opener.side_effect = [
+            opener.return_value,
+            HTTPError(GMAIL_SEND_URL, 401, 'private provider message', {}, BytesIO()),
+            opener.return_value,
+            opener.return_value,
+        ]
+        self.assertRedirects(
+            self.client.post(reverse('register'), {'email': 'gmail-retry@gmail.com'}), reverse('register_code'),
+        )
+        requests = [call.args[0] for call in opener.call_args_list]
+        self.assertEqual([request.full_url for request in requests], [GOOGLE_TOKEN_URL, GMAIL_SEND_URL] * 2)
+        self.assertEqual(requests[-1].get_header('Authorization'), 'Bearer fresh')
+
+        opener.reset_mock()
+        opener.side_effect = HTTPError(
+            GOOGLE_TOKEN_URL, 400, 'private provider message', {},
+            BytesIO(b'{"error":"invalid_grant","error_description":"private provider details"}'),
+        )
+        with self.assertLogs('core.email_backend', level='WARNING') as logs:
+            result = self.client.post(reverse('register'), {'email': 'gmail-revoked@gmail.com'})
+        self.assertContains(result, 'The verification code could not be sent.')
+        self.assertFalse(RegistrationCode.objects.filter(email='gmail-revoked@gmail.com').exists())
+        self.assertEqual(opener.call_count, 1)
+        self.assertIn('Reauthorize the sender.', logs.output[0])
+        for secret in ('private provider', 'test-secret', 'test-refresh', 'gmail-revoked@gmail.com'):
+            self.assertNotIn(secret, logs.output[0])
 
     def test_email_change_requires_confirmation_from_profile_and_api(self):
         user = get_user_model().objects.create_user('email-change', 'current@example.com', 'Password123!')

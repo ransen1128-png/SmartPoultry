@@ -143,12 +143,21 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # Use HTTPS email delivery: Render's free plan blocks standard SMTP ports.
-EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'core.email_backend.ResendEmailBackend')
 RESEND_API_KEY = os.getenv('RESEND_API_KEY', '').strip()
-GMAIL_OAUTH_CLIENT_ID = os.getenv('GMAIL_OAUTH_CLIENT_ID', '').strip()
-GMAIL_OAUTH_CLIENT_SECRET = os.getenv('GMAIL_OAUTH_CLIENT_SECRET', '').strip()
-GMAIL_OAUTH_REFRESH_TOKEN = os.getenv('GMAIL_OAUTH_REFRESH_TOKEN', '').strip()
+GMAIL_OAUTH_CLIENT_ID = os.getenv('GMAIL_CLIENT_ID', '').strip() or os.getenv('GMAIL_OAUTH_CLIENT_ID', '').strip()
+GMAIL_OAUTH_CLIENT_SECRET = os.getenv('GMAIL_CLIENT_SECRET', '').strip() or os.getenv('GMAIL_OAUTH_CLIENT_SECRET', '').strip()
+GMAIL_OAUTH_REFRESH_TOKEN = os.getenv('GMAIL_REFRESH_TOKEN', '').strip() or os.getenv('GMAIL_OAUTH_REFRESH_TOKEN', '').strip()
+GMAIL_SENDER_EMAIL = os.getenv('GMAIL_SENDER_EMAIL', '').strip()
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', '').strip()
+GMAIL_BACKEND = 'core.email_backend.GmailEmailBackend'
+EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', '').strip()
+if not EMAIL_BACKEND:
+    EMAIL_BACKEND = GMAIL_BACKEND if all((
+        GMAIL_OAUTH_CLIENT_ID, GMAIL_OAUTH_CLIENT_SECRET, GMAIL_OAUTH_REFRESH_TOKEN,
+        GMAIL_SENDER_EMAIL or DEFAULT_FROM_EMAIL,
+    )) else 'core.email_backend.ResendEmailBackend'
+if EMAIL_BACKEND == GMAIL_BACKEND and GMAIL_SENDER_EMAIL:
+    DEFAULT_FROM_EMAIL = GMAIL_SENDER_EMAIL
 EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
@@ -156,7 +165,9 @@ EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() in ('true', '1', 'yes')
 EMAIL_TIMEOUT = 10
 PASSWORD_RESET_TIMEOUT = 30 * 60
-PASSWORD_RESET_METHOD = os.getenv('PASSWORD_RESET_METHOD', 'questions').strip().lower()
+PASSWORD_RESET_METHOD = os.getenv(
+    'PASSWORD_RESET_METHOD', 'email' if RUNNING_ON_RENDER and EMAIL_BACKEND == GMAIL_BACKEND else 'questions',
+).strip().lower()
 # A canonical origin keeps reset links on this deployment, behind Render's proxy.
 PASSWORD_RESET_BASE_URL = os.getenv(
     'PASSWORD_RESET_BASE_URL',
