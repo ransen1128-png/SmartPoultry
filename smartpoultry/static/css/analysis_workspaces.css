@@ -8,7 +8,10 @@
 .estimator-workspace { min-height: 0; }
 .estimator-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
 .estimator-panel { min-width: 0; border: 1px solid #dce6f5; border-radius: .85rem; background: #fff; }
-.estimator-upload-panel { padding: .65rem; }
+.estimator-upload-panel { padding: .65rem; display: grid; grid-template-rows: 1fr auto; gap: .65rem; }
+.estimator-photo-guide { display: flex; align-items: center; gap: .75rem; margin: 0; padding: .25rem; font-size: .86rem; color: #526581; }
+.estimator-photo-guide img { flex: none; width: 4.5rem; height: auto; border-radius: .5rem; }
+.estimator-photo-guide strong { display: block; color: #122746; margin-bottom: .2rem; }
 .estimator-dropzone { position: relative; min-height: 195px; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .65rem; padding: .85rem; border: 1px dashed #7c9fff; border-radius: .8rem; background: #f5f8ff; text-align: center; }
 .estimator-dropzone:not(.has-photos) { cursor: pointer; }
 .estimator-dropzone:focus-within, .estimator-dropzone.is-dragging { outline: 2px solid #306ef5; outline-offset: 2px; background: #edf4ff; }

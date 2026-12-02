@@ -24,7 +24,7 @@ class RoosterAgeBrowserCase(FeedInventoryBrowserCase):
 
     def open_estimator(self):
         self.page.goto(self.estimator_url)
-        expect(self.page.get_by_role('heading', name='Chicken Age Estimator', exact=True)).to_be_visible()
+        expect(self.page.get_by_role('heading', name='Chicken Age Estimator', level=1)).to_be_visible()
 
     def submit_without_photo(self, mode):
         self.open_estimator()

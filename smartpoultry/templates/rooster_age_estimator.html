@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/record_pages.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/analysis_workspaces.css' %}?v=20261201-2">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/record_pages.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/analysis_workspaces.css' %}?v=20261203">{% endblock %}
 
 {% block content %}
 <div class="page-heading estimator-heading">
@@ -13,7 +13,7 @@
     <div class="estimator-layout">
         <section class="estimator-panel estimator-upload-panel" aria-labelledby="estimatorUploadTitle">
             <div class="estimator-dropzone" id="estimatorDropzone">
-                <input class="visually-hidden" id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required aria-label="Chicken photos" aria-describedby="photoSelection" data-max-files="{{ max_photos }}">
+                <input class="visually-hidden" id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required aria-label="Chicken photos" aria-describedby="photoSelection estimatorPhotoGuide" data-max-files="{{ max_photos }}">
                 <h2 id="estimatorUploadTitle"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Upload Chicken Photo</h2>
                 <div id="roosterCards" class="estimator-previews"></div>
                 <span id="photoSelection" class="estimator-selection" role="status">Drag and drop a photo here, or choose a file.</span>
@@ -22,6 +22,10 @@
                     <button class="btn btn-outline-danger" id="removeEstimatorPhoto" type="button" hidden><i class="bi bi-trash me-1" aria-hidden="true"></i><span id="removeEstimatorPhotoText">Remove</span></button>
                 </div>
             </div>
+            <figure class="estimator-photo-guide" id="estimatorPhotoGuide">
+                <img src="{% static 'images/spur-photo-example.jpg' %}" width="387" height="516" alt="Side view of a rooster leg with the curved spur visible from base to tip">
+                <figcaption><strong>Example of a clear close-up</strong><span>Take the photo from the side in good light. Keep the entire spur in focus, from where it joins the leg to the tip.</span></figcaption>
+            </figure>
         </section>
         <section class="estimator-panel estimator-options" aria-labelledby="estimatorOptionsTitle">
             <h2 id="estimatorOptionsTitle">Analysis Options</h2>
@@ -61,8 +65,8 @@
     </div>
     {% if age_model_ready %}
         <div class="alert alert-warning" role="status">
-            The age model requires a readable photo, chicken or spur evidence, and dates placing the bird in the supported age range. Results are experimental;
-            accuracy on unseen chickens is not established. Image quality warnings may affect the estimate.
+            The age model requires a clear photo with chicken or spur evidence. It was developed for roosters aged 1 to 24 months.
+            Results are experimental, and accuracy on unseen chickens is not established.
         </div>
     {% elif age_model_checked %}
         <div class="alert alert-warning" role="status">
@@ -124,6 +128,9 @@
             {% endif %}
             {% if not result.subject_verification.accepted %}<p class="alert alert-warning" role="alert">{{ result.subject_verification.message }}</p>{% endif %}
             {% if result.age_unavailable_message %}<p class="alert alert-warning" role="alert">{{ result.age_unavailable_message }}</p>{% endif %}
+            {% if result.photo_retake %}
+                <p class="alert alert-warning" role="alert">{{ result.photo_retake }} <a class="alert-link" href="#estimatorUploadTitle">Choose another photo</a></p>
+            {% endif %}
             <dl>
                 {% if result.analysis_mode == 'age_only' %}
                 <dt>Analysis:</dt><dd>Quick age estimate. Subject verification is required; spur outlines and length measurements were not run.</dd>

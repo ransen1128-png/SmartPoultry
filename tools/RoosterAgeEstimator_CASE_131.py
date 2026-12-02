@@ -19,6 +19,9 @@ class RoosterAgeEstimatorCase131(RoosterAgeBrowserCase):
 
     def test_photo_preview_can_be_replaced_and_removed(self):
         self.open_estimator()
+        example = self.page.locator('#estimatorPhotoGuide img')
+        expect(example).to_be_visible()
+        self.page.wait_for_function('img => img.complete && img.naturalWidth > 0', arg=example.element_handle())
         upload = self.page.locator('#photos')
         photo = Path(__file__).resolve().parents[1] / 'smartpoultry/core/testdata/full_chicken.jpg'
         upload.element_handle().send_keys(str(photo))

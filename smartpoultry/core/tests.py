@@ -914,6 +914,54 @@ class RoosterAgeEstimatorTests(TestCase):
             response = self.client.get(reverse('rooster_age_estimator'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Model availability is checked when you submit')
+        self.assertContains(response, 'Example of a clear close-up')
+
+    @patch('core.age_inference.model_is_ready', return_value=True)
+    @patch('core.age_inference.predict_rooster_age')
+    @patch('core.chicken_detection.detect_chicken', return_value={
+        'status': 'detected', 'boxes': [{'xyxy': [10, 10, 200, 200], 'score': .9}],
+        'message': 'Chicken detected.',
+    })
+    def test_blurry_image_requires_a_retake_before_age_inference(self, _subject, predict, _ready):
+        from pathlib import Path
+        from PIL import ImageFilter
+
+        source = Path(__file__).resolve().parents[1] / 'static/images/spur-photo-example.jpg'
+        stream = BytesIO()
+        with Image.open(source) as image:
+            image.filter(ImageFilter.GaussianBlur(8)).save(stream, format='JPEG')
+        for mode in ('full', 'age_only'):
+            with self.subTest(mode=mode):
+                response = self.client.post(reverse('rooster_age_estimator'), {
+                    **self.eligible_dates, 'analysis_mode': mode,
+                    'photos': [SimpleUploadedFile('blurred.jpg', stream.getvalue(), content_type='image/jpeg')],
+                })
+                self.assertContains(response, 'This photo is too blurry or lacks detail')
+                record = RoosterAgeEstimate.objects.latest('pk')
+                self.assertTrue(record.analysis['image_quality']['retake_required'])
+                self.assertIsNone(record.analysis['age_prediction'])
+                self.assertContains(self.client.get(reverse('rooster_age_estimator'), {'estimate': record.pk}),
+                                    'Choose another photo')
+        predict.assert_not_called()
+
+    @patch('core.age_inference.model_is_ready', return_value=False)
+    @patch('core.poultry_vision.analyze_poultry', return_value={
+        'status': 'completed', 'legs': [], 'spurs': [], 'masks': [], 'measurements': [],
+        'message': 'Anatomy analysis completed.',
+    })
+    @patch('core.chicken_detection.detect_chicken', return_value={
+        'status': 'detected', 'boxes': [{'xyxy': [10, 10, 200, 200], 'score': .9}],
+        'message': 'Chicken detected.',
+    })
+    def test_full_analysis_prompts_for_a_clearer_view_when_no_spur_is_detected(self, _subject, _anatomy, _ready):
+        from pathlib import Path
+
+        source = Path(__file__).resolve().parents[1] / 'static/images/spur-photo-example.jpg'
+        response = self.client.post(reverse('rooster_age_estimator'), {
+            **self.eligible_dates,
+            'photos': [SimpleUploadedFile('photo.jpg', source.read_bytes(), content_type='image/jpeg')],
+        })
+        self.assertContains(response, 'The full spur could not be seen clearly.')
 
     @patch('core.chicken_detection.detect_chicken', return_value={'status':'detected','boxes':[{'xyxy':[0,0,100,100],'score':.9}],'message':'Chicken detected.'})
     def test_quick_mode_verifies_subject_and_skips_outline_processing(self, subject):

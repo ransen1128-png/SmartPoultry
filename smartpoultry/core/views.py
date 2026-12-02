@@ -1127,12 +1127,16 @@ def analyze_rooster_photo(photo):
             # Report upright dimensions so overlays match the detectors' coordinates.
             image = ImageOps.exif_transpose(image).convert('L')
             width, height = image.size
-            resized = image.resize((min(width, 512), max(1, int(height * min(width, 512) / width))))
-            stat = ImageStat.Stat(resized)
+            image.thumbnail((512, 512))
+            stat = ImageStat.Stat(image)
             brightness = stat.mean[0]
             contrast = stat.stddev[0]
-            edge_stat = ImageStat.Stat(resized.filter(ImageFilter.FIND_EDGES))
-            sharpness = edge_stat.stddev[0]
+            # Exclude the filter's outer border so a flat image cannot appear sharp.
+            sharpness = 0
+            if min(image.size) >= 3:
+                edges = image.filter(ImageFilter.FIND_EDGES)
+                interior = edges.crop((1, 1, edges.width - 1, edges.height - 1))
+                sharpness = ImageStat.Stat(interior).stddev[0]
     except (UnidentifiedImageError, OSError, ValueError, ZeroDivisionError,Image.DecompressionBombError):
         photo.seek(0)
         return {
@@ -1169,6 +1173,7 @@ def analyze_rooster_photo(photo):
         'height': height,
         'summary': f'Technical image quality may limit visual assessment ({width}x{height}; {", ".join(quality_flags)}).',
         'penalty': penalty,
+        'retake_required': sharpness < 8,
     }
 
 
@@ -1236,6 +1241,7 @@ def _present_rooster_estimate(record, number=1):
             record.spur_observations.replace(old_body_label, body_label) if subject_check['accepted'] else subject_check['message']
         ),
         'image_assessment': quality.get('summary', 'Image quality was not recorded.'),
+        'photo_retake': analysis.get('photo_retake', ''),
         'reasoning': '' if suppress_legacy_age else record.reasoning,
         'confidence': record.confidence if prediction else 'Not available',
         'limitations': AGE_UNAVAILABLE if suppress_legacy_age else record.limitations,
@@ -1365,10 +1371,17 @@ def rooster_age_estimator_view(request):
                     anatomy = assist_missed_spurs(photo, anatomy, calibration,user=request.user)
             subject_check = verify_subject(detection, anatomy)
             assessment = summarize_anatomy(anatomy)
+            photo_retake = ''
+            if photo_analysis.get('retake_required'):
+                photo_retake = 'This photo is too blurry or lacks detail for age estimation. Retake it in good light and focus on the leg and spur.'
+            elif (subject_check['accepted'] and anatomy['status'] == 'completed'
+                  and assessment['spur_visibility_value'] != 'clear'):
+                photo_retake = 'The full spur could not be seen clearly. For a better view, retake the photo from the side with the spur base and tip in frame.'
 
             # Readability alone cannot establish that the photo depicts poultry.
             if (age_eligibility['status'] == 'supported' and subject_check['accepted']
-                    and age_model_ready and photo_analysis['quality'] in {'good', 'limited'}):
+                    and age_model_ready and photo_analysis['quality'] in {'good', 'limited'}
+                    and not photo_analysis.get('retake_required')):
                 try:
                     photo.seek(0)
                     if selected_age_model == 'finetuned':
@@ -1431,6 +1444,10 @@ def rooster_age_estimator_view(request):
                         evidence='No age estimate was provided because this photo exceeds the free server image-size limit.'
                         reasoning=photo_analysis['summary']
 
+                elif photo_analysis.get('retake_required') and age_eligibility['status'] == 'supported':
+                    evidence = 'No age estimate was produced because the photo lacked clear detail.'
+                    reasoning = photo_retake
+                    limitations = photo_analysis['summary']
                 elif age_eligibility['status'] in {'younger', 'older'} or (
                     subject_check['accepted'] and age_eligibility['status'] != 'supported'
                 ):
@@ -1484,6 +1501,7 @@ def rooster_age_estimator_view(request):
                     'chicken_assessment': assess_chicken_evidence(detection, anatomy),
                     'input_mode': 'experimental_image_estimate',
                     'image_quality': photo_analysis,
+                    'photo_retake': photo_retake,
                     'chicken_detection': detection,
                     'anatomy': anatomy,
                     'api_spur_assistance': anatomy.get('api_spur_assistance'),
