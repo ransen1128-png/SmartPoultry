@@ -9,7 +9,7 @@
     </div>
     <div class="card-body">
         <canvas id="predictionChart"></canvas>
-        <small class="text-muted d-block mt-3">The chart moves forward each month and keeps the first forecast shown for each month alongside recorded revenue. Current-month revenue is month to date. Older months show a forecast only when one was saved.</small>
+        <small class="text-muted d-block mt-3">The chart moves forward each month and keeps the first forecast shown for each month alongside recorded revenue. For past months without a saved forecast, Historical Estimate shows what the model would have projected using earlier months of revenue. Current-month revenue is month to date.</small>
         <small class="text-muted d-block mt-1">{{ prediction_method }} (average of the last three plus the recent slope). See <a href="{% url 'forecasting' %}">Forecasting</a> for forecasts compared against a previous-value baseline.</small>
     </div>
 </div>
@@ -111,7 +111,15 @@
                         borderDash: [5, 5],
                         backgroundColor: 'rgba(255, 99, 132, 0.1)',
                         tension: 0.1
-                    }
+                    },
+                    {
+                        label: 'Historical Estimate',
+                        data: chartData.actualVsPredicted.historicalRevenue,
+                        borderColor: '#7051a4',
+                        backgroundColor: '#7051a4',
+                        borderDash: [2, 4],
+                        tension: 0.1
+                    },
                 ]
             },
             options: {

@@ -955,7 +955,9 @@ def analytics_view(request):
 
     revenue_by_month = {
         month_key(item['month']): item['total'] or 0
-        for item in Revenue.objects.filter(user=request.user, date__gte=chart_months[0], date__lte=today)
+        for item in Revenue.objects.filter(
+            user=request.user, date__gte=add_months(chart_months[0], -6), date__lte=today,
+        )
         .annotate(month=TruncMonth('date'))
         .values('month')
         .annotate(total=Sum('total_amount'))
@@ -988,7 +990,7 @@ def analytics_view(request):
 
     profit_by_month = {
         month: revenue_by_month.get(month, 0) - expense_by_month.get(month, 0)
-        for month in revenue_by_month.keys() | expense_by_month.keys()
+        for month in chart_months if month in revenue_by_month or month in expense_by_month
     }
 
     def chart_projection(periods, actuals):
@@ -1006,6 +1008,14 @@ def analytics_view(request):
             for month in revenue_projection.keys() | expense_projection.keys()
         },
     })
+    historical_revenue = [None] * len(chart_months)
+    for index, month in enumerate(chart_months[:6]):
+        if month not in revenue_by_month or monthly_forecasts['revenue'][index] is not None:
+            continue
+        earlier_months = [add_months(month, offset) for offset in range(-6, 0)]
+        earlier_revenue = [revenue_by_month[period] for period in earlier_months if period in revenue_by_month]
+        if earlier_revenue:
+            historical_revenue[index] = trend_forecast(earlier_revenue, 1)[0]
     current_week = today - timedelta(days=today.weekday())
     chart_weeks = [current_week + timedelta(weeks=offset) for offset in range(-6, 6)]
     production_by_week = {
@@ -1076,6 +1086,7 @@ def analytics_view(request):
             'labels': month_labels,
             'actualRevenue': actual_series(chart_months, revenue_by_month),
             'predictedRevenue': monthly_forecasts['revenue'],
+            'historicalRevenue': historical_revenue,
         },
         'profit': {
             'labels': month_labels,

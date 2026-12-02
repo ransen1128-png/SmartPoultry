@@ -68,6 +68,7 @@ class AnalyticsProjectionTests(TestCase):
         self.assertEqual(january_chart['labels'][5], 'Dec 2026')
         self.assertEqual(january_chart['actualRevenue'][5], 1600.0)
         self.assertEqual(january_chart['predictedRevenue'][5:11], original_forecasts)
+        self.assertIsNone(january_chart['historicalRevenue'][5])
         self.assertEqual(january_chart['predictedRevenue'][-1], 4900.0)
         self.assertEqual(ForecastSnapshot.objects.filter(user=self.user, metric='revenue').count(), 7)
         january_data = january.context['chart_data']
@@ -83,6 +84,17 @@ class AnalyticsProjectionTests(TestCase):
         other_chart = other_response.context['chart_data']['actualVsPredicted']
         self.assertEqual(other_chart['predictedRevenue'], [None] * 12)
         self.assertEqual(other_chart['actualRevenue'], [None] * 12)
+
+    def test_historical_estimates_use_only_revenue_before_the_target_month(self):
+        self.month(5, 100, 50)
+        self.month(6, 200, 50)
+        self.month(7, 900, 50)
+        response, _, _ = self.chart(date(2026, 12, 15))
+        chart = response.context['chart_data']['actualVsPredicted']
+        self.assertEqual(chart['labels'][:3], ['Jun 2026', 'Jul 2026', 'Aug 2026'])
+        self.assertEqual(chart['actualRevenue'][:3], [200.0, 900.0, None])
+        self.assertEqual(chart['historicalRevenue'][:3], [100.0, 250.0, None])
+        self.assertEqual(chart['predictedRevenue'][:6], [None] * 6)
 
     def test_current_month_is_used_when_it_is_the_only_one(self):
         self.month(11, 1000, 400)
