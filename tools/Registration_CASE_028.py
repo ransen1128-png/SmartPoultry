@@ -19,6 +19,6 @@ class RegistrationCase028(RegistrationBrowserCase):
         password = self.page.get_by_label('Password', exact=True)
         password.fill('syntheticpassword')
         self.page.get_by_label('Confirm Password', exact=True).fill('syntheticpassword')
-        self.page.get_by_role('button', name='Create account', exact=True).click()
+        self.page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(password).to_be_focused()
         self.assertIn('special symbol', password.evaluate('input => input.validationMessage'))

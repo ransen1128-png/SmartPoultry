@@ -28,21 +28,17 @@ class RegistrationBrowserCase(StaticLiveServerTestCase):
 
     def request_code(self):
         page = self.page
-        page.goto(f'{self.live_server_url}/register/')
-        page.get_by_label('Gmail address', exact=True).fill(self.email)
+        self.open_account_form()
+        self.fill_account_fields()
         page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(page).to_have_url(f'{self.live_server_url}/register/code/')
-
-    def fill_registration(self):
-        self.fill_account_fields()
-        self.page.get_by_role('button', name='Create account', exact=True).click()
-        expect(self.page).to_have_url(f'{self.live_server_url}/register/done/')
 
     def fill_account_fields(self):
         page = self.page
         page.get_by_label('First name', exact=True).fill('Cedar')
         page.get_by_label('Last name', exact=True).fill('Wing')
         page.get_by_label('Username', exact=True).fill('registration-qa')
+        page.get_by_label('Gmail address', exact=True).fill(self.email)
         for label in ('Password', 'Confirm Password'):
             page.get_by_label(label, exact=True).fill(self.password)
         for number, answer in enumerate(('Synthetic cedar answer', 'Synthetic maple answer'), start=1):
@@ -50,11 +46,7 @@ class RegistrationBrowserCase(StaticLiveServerTestCase):
             page.get_by_label(f'Answer {number}', exact=True).fill(answer)
 
     def open_account_form(self):
-        self.request_code()
-        for position, digit in enumerate(self.verification_code(), start=1):
-            self.page.get_by_label(f'Digit {position}', exact=True).fill(digit)
-        self.page.get_by_role('button', name='Verify', exact=True).click()
-        expect(self.page).to_have_url(f'{self.live_server_url}/register/complete/')
+        self.page.goto(f'{self.live_server_url}/register/')
 
     def submit_login(self):
         self.page.goto(f'{self.live_server_url}/login/')

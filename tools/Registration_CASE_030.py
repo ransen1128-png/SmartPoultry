@@ -17,5 +17,5 @@ class RegistrationCase030(RegistrationBrowserCase):
         self.open_account_form()
         self.fill_account_fields()
         self.page.get_by_label('Answer 2', exact=True).fill('Synthetic cedar answer')
-        self.page.get_by_role('button', name='Create account', exact=True).click()
+        self.page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(self.page.get_by_text('Use a different answer for each question.', exact=True)).to_be_visible()

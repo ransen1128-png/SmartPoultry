@@ -112,6 +112,7 @@ class RegistrationCode(models.Model):
     verified_at = models.DateTimeField(null=True, blank=True)
     time_window_started_at = models.DateTimeField()
     sends_in_window = models.PositiveSmallIntegerField(default=0)
+    registration_details = models.JSONField(default=dict, blank=True)
 
 
 class UserRole(models.Model):

@@ -35,10 +35,8 @@ class RegistrationCase031(RegistrationBrowserCase):
             input.dispatchEvent(new ClipboardEvent('paste', {clipboardData: transfer, cancelable: true}));
         }''', code)
         self.page.get_by_role('button', name='Verify', exact=True).click()
-        expect(self.page).to_have_url(f'{self.live_server_url}/register/complete/')
-        expect(self.page.get_by_text('Email verified', exact=True)).to_be_visible()
-        self.assertFalse(get_user_model().objects.filter(email=self.email).exists())
-        self.fill_registration()
+        expect(self.page).to_have_url(f'{self.live_server_url}/register/done/')
+        expect(self.page.get_by_role('heading', name='Account created', exact=True)).to_be_visible()
         self.page.get_by_role('link', name='Go to login', exact=True).click()
         expect(self.page).to_have_url(f'{self.live_server_url}/login/')
 

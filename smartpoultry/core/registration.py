@@ -1,10 +1,11 @@
-"""Email-first registration with session-bound, single-use codes."""
+"""Account registration with session-bound, single-use email codes."""
 from datetime import timedelta
 from secrets import randbelow
 from uuid import uuid4
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
@@ -19,6 +20,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from accounts.models import RegistrationCode
 from .email_backend import EmailDeliveryError
 from .email_verification import EMAIL_DELIVERY_ERRORS
+from .models import AccountRecovery
 from .recovery_questions import RecoverySetupForm
 
 
@@ -31,8 +33,19 @@ MAX_ATTEMPTS = 5
 MAX_SENDS = 5
 
 
-class RegistrationEmailForm(forms.Form):
+class AccountForm(forms.Form):
     email = forms.EmailField(max_length=254)
+    first_name = forms.CharField(max_length=150)
+    last_name = forms.CharField(max_length=150)
+    username = forms.CharField(max_length=150)
+    password = forms.CharField(strip=False, widget=forms.PasswordInput)
+    password2 = forms.CharField(strip=False, widget=forms.PasswordInput)
+
+    def __init__(self, *args, verified_email=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if verified_email is not None:
+            self.initial['email'] = verified_email
+            self.fields['email'].disabled = True
 
     def clean_email(self):
         email = self.cleaned_data['email'].lower()
@@ -41,18 +54,6 @@ class RegistrationEmailForm(forms.Form):
         if get_user_model().objects.filter(email__iexact=email).exists():
             raise ValidationError('This email already has a SmartPoultry account.')
         return email
-
-
-class AccountForm(forms.Form):
-    first_name = forms.CharField(max_length=150)
-    last_name = forms.CharField(max_length=150)
-    username = forms.CharField(max_length=150)
-    password = forms.CharField(strip=False, widget=forms.PasswordInput)
-    password2 = forms.CharField(strip=False, widget=forms.PasswordInput)
-
-    def __init__(self, *args, email, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.email = email
 
     def clean_username(self):
         users = get_user_model()
@@ -69,7 +70,7 @@ class AccountForm(forms.Form):
             if data.get('password2') and password != data['password2']:
                 self.add_error('password2', 'Passwords do not match.')
             account = get_user_model()(
-                username=data.get('username', ''), email=self.email,
+                username=data.get('username', ''), email=data.get('email', ''),
                 first_name=data.get('first_name', ''), last_name=data.get('last_name', ''),
             )
             try:
@@ -97,7 +98,7 @@ def _resend_at(challenge):
     return ready
 
 
-def _issue_code(request, email, *, prior_nonce=None):
+def _issue_code(request, email, *, prior_nonce=None, registration_details=None):
     now = timezone.now()
     if get_user_model().objects.filter(email__iexact=email).exists():
         raise ValidationError('This email already has a SmartPoultry account.')
@@ -107,7 +108,7 @@ def _issue_code(request, email, *, prior_nonce=None):
             email=email, defaults={'sent_at': now, 'time_window_started_at': now},
         )
         if prior_nonce and str(challenge.nonce) != prior_nonce:
-            raise ValidationError('This verification session has changed. Enter your email again.')
+            raise ValidationError('This verification session has changed. Start registration again.')
         if not created and now < _resend_at(challenge):
             raise ValidationError('Please wait before requesting another code.')
         if now >= challenge.time_window_started_at + SEND_WINDOW:
@@ -122,6 +123,8 @@ def _issue_code(request, email, *, prior_nonce=None):
         challenge.attempts = 0
         challenge.verified_at = None
         challenge.sends_in_window += 1
+        if registration_details is not None:
+            challenge.registration_details = registration_details
         challenge.save()
         if not send_mail(
             'Your SmartPoultry verification code',
@@ -134,22 +137,41 @@ def _issue_code(request, email, *, prior_nonce=None):
 
 
 @never_cache
+@sensitive_post_parameters('password', 'password2', 'answer_one', 'answer_two')
 @require_http_methods(['GET', 'POST'])
 def start(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     challenge = _challenge(request).first()
-    form = RegistrationEmailForm(request.POST or None, initial={'email': challenge.email if challenge else ''})
-    if request.method == 'POST' and form.is_valid():
+    if challenge and challenge.verified_at and challenge.verified_at > timezone.now() - GRANT_LIFETIME:
+        return redirect('register_complete')
+    initial = {}
+    if challenge:
+        initial['email'] = challenge.email
+        initial.update({
+            field: challenge.registration_details.get(field, '')
+            for field in ('first_name', 'last_name', 'username')
+        })
+    submitted = request.POST if request.method == 'POST' else None
+    account_form = AccountForm(submitted, initial=initial)
+    recovery_form = RecoverySetupForm(submitted)
+    if request.method == 'POST' and all((account_form.is_valid(), recovery_form.is_valid())):
+        data = account_form.cleaned_data
+        details = {field: data[field] for field in ('first_name', 'last_name', 'username')}
+        details['password_hash'] = make_password(data['password'])
+        details['recovery'] = recovery_form.hashed_details()
         try:
-            _issue_code(request, form.cleaned_data['email'])
+            _issue_code(request, data['email'], registration_details=details)
         except EMAIL_DELIVERY_ERRORS:
-            form.add_error('email', 'The verification code could not be sent. Please try again.')
+            account_form.add_error('email', 'The verification code could not be sent. Please try again.')
         except ValidationError as error:
-            form.add_error('email', error)
+            account_form.add_error('email', error)
         else:
             return redirect('register_code')
-    return render(request, 'registration_step.html', {'step': 'email', 'form': form, 'has_challenge': bool(challenge)})
+    return render(request, 'register.html', {
+        'account_form': account_form, 'recovery_form': recovery_form,
+        'has_challenge': bool(challenge and not challenge.verified_at),
+    })
 
 
 def _code_page(request, challenge, error='', *, sent=False):
@@ -157,6 +179,7 @@ def _code_page(request, challenge, error='', *, sent=False):
         return redirect('register')
     return render(request, 'registration_step.html', {
         'step': 'code', 'email': challenge.email, 'error': error, 'sent': sent,
+        'final_step': bool(challenge.registration_details),
         'resend_after': max(0, int((_resend_at(challenge) - timezone.now()).total_seconds() + 0.999)),
     })
 
@@ -193,7 +216,26 @@ def verify(request):
             remaining = MAX_ATTEMPTS - challenge.attempts
             error = (f'Incorrect code. Attempts remaining {remaining}.' if remaining
                      else 'Too many incorrect attempts. Request a new code.')
+        elif challenge.registration_details:
+            details = challenge.registration_details
+            try:
+                with transaction.atomic():
+                    user = get_user_model().objects.create(
+                        email=challenge.email, email_verified_at=now,
+                        username=details['username'], password=details['password_hash'],
+                        first_name=details['first_name'], last_name=details['last_name'],
+                    )
+                    AccountRecovery.objects.create(user=user, **details['recovery'])
+                    challenge.delete()
+            except IntegrityError:
+                error = 'That username or email is already registered. Edit your account details to continue.'
+            else:
+                request.session.cycle_key()
+                request.session.pop(SESSION_KEY, None)
+                request.session['registration_done'] = True
+                return redirect('register_done')
         else:
+            # Finish codes sent before registration was switched to details first.
             challenge.verified_at = now
             challenge.code_hash = ''
             challenge.save(update_fields=['verified_at', 'code_hash'])
@@ -227,15 +269,16 @@ def resend(request):
 def complete(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
-    verified = _challenge(request).filter(verified_at__gt=timezone.now() - GRANT_LIFETIME)
+    verified = _challenge(request).filter(verified_at__gt=timezone.now() - GRANT_LIFETIME, registration_details={})
     challenge = verified.first()
     if not challenge:
         return redirect('register')
-    account_form = AccountForm(request.POST or None, email=challenge.email)
+    account_form = AccountForm(request.POST or None, verified_email=challenge.email)
     recovery_form = RecoverySetupForm(request.POST or None)
     if request.method == 'POST' and all((account_form.is_valid(), recovery_form.is_valid())):
         data = account_form.cleaned_data.copy()
         data.pop('password2')
+        data.pop('email')
         try:
             with transaction.atomic():
                 locked = verified.select_for_update().first()

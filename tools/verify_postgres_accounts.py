@@ -60,18 +60,16 @@ def main():
         client = Client()
         username, password = 'migration-check-' + token, 'Strong!8-' + secrets.token_urlsafe(30)
         email = f'migration-check-{token}@gmail.com'
-        response = client.post(reverse('register'), {'email': email})
-        assert response.status_code == 302 and response.url == reverse('register_code')
-        code = re.search(r'\b[0-9]{6}\b', mail.outbox[-1].body)[0]
-        response = client.post(reverse('register_code'), {'code': code})
-        assert response.status_code == 302 and response.url == reverse('register_complete')
-        assert not User.objects.filter(email=email).exists()
-        response = client.post(reverse('register_complete'), {
-            'username': username, 'first_name': 'Database', 'last_name': 'Check',
+        response = client.post(reverse('register'), {
+            'email': email, 'username': username, 'first_name': 'Database', 'last_name': 'Check',
             'password': password, 'password2': password,
             'question_one': 'school_trip', 'answer_one': 'Synthetic cedar answer',
             'question_two': 'stuffed_toy', 'answer_two': 'Synthetic maple answer',
         })
+        assert response.status_code == 302 and response.url == reverse('register_code')
+        assert not User.objects.filter(email=email).exists()
+        code = re.search(r'\b[0-9]{6}\b', mail.outbox[-1].body)[0]
+        response = client.post(reverse('register_code'), {'code': code})
         assert response.status_code == 302 and response.url == reverse('register_done')
         assert '_auth_user_id' not in client.session
         assert User.objects.get(username=username).check_password(password)

@@ -35,6 +35,14 @@ from revenue.models import Revenue
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='verification@example.com')
 class RegistrationTests(TestCase):
+    def registration_details(self, email):
+        return {
+            'email': email, 'username': email.split('@')[0], 'first_name': 'New', 'last_name': 'Owner',
+            'password': 'RegistrationTest123!', 'password2': 'RegistrationTest123!',
+            'question_one': 'school_trip', 'answer_one': 'Private mountain trip',
+            'question_two': 'stuffed_toy', 'answer_two': 'Purple toy dragon',
+        }
+
     def test_registration_owns_verification_link_navigation(self):
         destination = reverse('resend_registration')
         self.assertContains(self.client.get(reverse('register')), f'href="{destination}"')
@@ -54,7 +62,7 @@ class RegistrationTests(TestCase):
         opener.return_value.__enter__.return_value.read.side_effect = [
             b'{"access_token":"test-access-token"}', b'{"id":"sent-message"}',
         ]
-        response = self.client.post(reverse('register'), {'email': 'gmail-test-owner@gmail.com'})
+        response = self.client.post(reverse('register'), self.registration_details('gmail-test-owner@gmail.com'))
         self.assertRedirects(response, reverse('register_code'))
         token_request, send_request = (call.args[0] for call in opener.call_args_list)
         self.assertEqual(token_request.full_url, 'https://oauth2.googleapis.com/token')
@@ -68,7 +76,7 @@ class RegistrationTests(TestCase):
         self.assertEqual(mime['To'].addresses[0].addr_spec, 'gmail-test-owner@gmail.com')
         self.assertFalse(get_user_model().objects.filter(email='gmail-test-owner@gmail.com').exists())
         code = re.search(r'\b[0-9]{6}\b', mime.get_content())[0]
-        self.assertRedirects(self.client.post(reverse('register_code'), {'code': code}), reverse('register_complete'))
+        self.assertRedirects(self.client.post(reverse('register_code'), {'code': code}), reverse('register_done'))
 
         users = get_user_model().objects
         pending = users.create_user(
@@ -112,7 +120,8 @@ class RegistrationTests(TestCase):
             opener.return_value,
         ]
         self.assertRedirects(
-            self.client.post(reverse('register'), {'email': 'gmail-retry@gmail.com'}), reverse('register_code'),
+            self.client.post(reverse('register'), self.registration_details('gmail-retry@gmail.com')),
+            reverse('register_code'),
         )
         requests = [call.args[0] for call in opener.call_args_list]
         self.assertEqual([request.full_url for request in requests], [GOOGLE_TOKEN_URL, GMAIL_SEND_URL] * 2)
@@ -124,7 +133,7 @@ class RegistrationTests(TestCase):
             BytesIO(b'{"error":"invalid_grant","error_description":"private provider details"}'),
         )
         with self.assertLogs('core.email_backend', level='WARNING') as logs:
-            result = self.client.post(reverse('register'), {'email': 'gmail-revoked@gmail.com'})
+            result = self.client.post(reverse('register'), self.registration_details('gmail-revoked@gmail.com'))
         self.assertContains(result, 'The verification code could not be sent.')
         self.assertFalse(RegistrationCode.objects.filter(email='gmail-revoked@gmail.com').exists())
         self.assertEqual(opener.call_count, 1)
@@ -182,23 +191,22 @@ class RegistrationTests(TestCase):
 
     def test_verified_email_is_required_and_bound_to_the_new_account(self):
         email = 'new-owner@gmail.com'
-        details = {
-            'username': 'new-farm-owner', 'first_name': 'New', 'last_name': 'Owner',
-            'email': 'forged@gmail.com', 'password': 'RegistrationTest123!', 'password2': 'RegistrationTest123!',
-            'question_one': 'school_trip', 'answer_one': 'Private mountain trip',
-            'question_two': 'stuffed_toy', 'answer_two': 'Purple toy dragon',
-        }
+        details = self.registration_details(email)
         self.assertRedirects(self.client.post(reverse('register_complete'), details), reverse('register'))
-        self.assertRedirects(self.client.post(reverse('register'), {'email': email}), reverse('register_code'))
+        self.assertContains(self.client.post(reverse('register'), {'email': email}), 'This field is required.')
+        self.assertFalse(RegistrationCode.objects.exists())
+        self.assertRedirects(self.client.post(reverse('register'), details), reverse('register_code'))
         self.assertFalse(get_user_model().objects.filter(email=email).exists())
         code = re.search(r'\b[0-9]{6}\b', mail.outbox[0].body)[0]
-        self.assertNotIn(code, RegistrationCode.objects.get(email=email).code_hash)
+        draft = RegistrationCode.objects.get(email=email)
+        self.assertNotEqual(code, draft.code_hash)
+        for field in ('password', 'answer_one', 'answer_two'):
+            self.assertNotIn(details[field], json.dumps(draft.registration_details))
         self.assertRedirects(Client().post(reverse('register_code'), {'code': code}), reverse('register'))
-        verify = self.client.post(reverse('register_code'), {'code': code}, follow=True)
-        self.assertContains(verify, 'Email verified')
-        self.assertFalse(get_user_model().objects.filter(email=email).exists())
-        self.assertEqual(RegistrationCode.objects.get(email=email).code_hash, '')
-        created = self.client.post(reverse('register_complete'), details, follow=True)
+        self.assertRedirects(self.client.post(reverse('register_complete'), details), reverse('register'))
+        created = self.client.post(reverse('register_code'), {
+            'code': code, 'email': 'forged@gmail.com', 'username': 'forged-user',
+        }, follow=True)
         self.assertRedirects(created, reverse('register_done'))
         self.assertContains(created, 'Account created')
         account = get_user_model().objects.get(username=details['username'])
@@ -213,7 +221,7 @@ class RegistrationTests(TestCase):
     @patch('core.registration.randbelow', side_effect=[123456, 789012])
     def test_attempts_expiration_resending_and_old_code_rejection(self, _random):
         email = 'retry-owner@gmail.com'
-        self.client.post(reverse('register'), {'email': email})
+        self.client.post(reverse('register'), self.registration_details(email))
         resend = reverse('register_resend_code')
         code_page = reverse('register_code')
         self.assertContains(self.client.post(resend), 'Please wait')
@@ -226,16 +234,31 @@ class RegistrationTests(TestCase):
         self.assertRedirects(self.client.post(resend), code_page)
         self.assertEqual(len(mail.outbox), 2)
         self.assertContains(self.client.post(code_page, {'code': '123456'}), 'Incorrect code')
-        self.assertRedirects(self.client.post(code_page, {'code': '789012'}), reverse('register_complete'))
+        self.assertRedirects(self.client.post(code_page, {'code': '789012'}), reverse('register_done'))
+
+    @patch('core.registration.randbelow', side_effect=[123456, 789012])
+    def test_editing_email_requires_verifying_the_new_address(self, _random):
+        register = reverse('register')
+        verify = reverse('register_code')
+        old_email = 'old-address@gmail.com'
+        new_email = 'new-address@gmail.com'
+        self.assertRedirects(self.client.post(register, self.registration_details(old_email)), verify)
+        self.assertContains(self.client.get(register), old_email)
+        self.assertRedirects(self.client.post(register, self.registration_details(new_email)), verify)
+        self.assertContains(self.client.post(verify, {'code': '123456'}), 'Incorrect code')
+        self.assertFalse(get_user_model().objects.filter(email__in=[old_email, new_email]).exists())
+        self.assertRedirects(self.client.post(verify, {'code': '789012'}), reverse('register_done'))
+        self.assertTrue(get_user_model().objects.filter(email=new_email).exists())
+        self.assertFalse(get_user_model().objects.filter(email=old_email).exists())
 
     def test_invalid_duplicate_email_and_delivery_failure_stop_registration(self):
         url = reverse('register')
         email = 'used@gmail.com'
         get_user_model().objects.create_user(username='used-owner', email=email)
-        self.assertContains(self.client.post(url, {'email': 'owner@example.com'}), 'Enter a valid Gmail address')
-        self.assertContains(self.client.post(url, {'email': email.upper()}), 'already has a SmartPoultry account')
+        self.assertContains(self.client.post(url, self.registration_details('owner@example.com')), 'Enter a valid Gmail address')
+        self.assertContains(self.client.post(url, self.registration_details(email.upper())), 'already has a SmartPoultry account')
         with patch('core.registration.send_mail', return_value=0):
-            response = self.client.post(url, {'email': 'failed-mail@gmail.com'})
+            response = self.client.post(url, self.registration_details('failed-mail@gmail.com'))
         self.assertContains(response, 'The verification code could not be sent.')
         self.assertFalse(RegistrationCode.objects.exists())
         self.assertFalse(get_user_model().objects.filter(email='failed-mail@gmail.com').exists())

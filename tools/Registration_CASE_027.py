@@ -17,6 +17,6 @@ class RegistrationCase027(RegistrationBrowserCase):
         self.open_account_form()
         self.fill_account_fields()
         self.page.get_by_label('Confirm Password', exact=True).fill('Synthetic!028Bravo')
-        self.page.get_by_role('button', name='Create account', exact=True).click()
+        self.page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(self.page.get_by_text('Passwords do not match.', exact=True)).to_be_visible()
-        expect(self.page).to_have_url(self.live_server_url + '/register/complete/')
+        expect(self.page).to_have_url(self.live_server_url + '/register/')

@@ -19,11 +19,12 @@ class RegistrationCase026(RegistrationBrowserCase):
         users = get_user_model().objects
         users.create_user('registered-owner', 'registered-owner@gmail.com')
         self.page.goto(self.live_server_url + '/register/')
+        self.fill_account_fields()
         self.page.get_by_label('Gmail address').fill('REGISTERED-OWNER@gmail.com')
         self.page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(self.page.get_by_role('alert')).to_have_text('This email already has a SmartPoultry account.')
         self.open_account_form()
         self.fill_account_fields()
         self.page.get_by_label('Username', exact=True).fill('registered-owner')
-        self.page.get_by_role('button', name='Create account', exact=True).click()
+        self.page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(self.page.get_by_text('Username already taken.', exact=True)).to_be_visible()

@@ -17,5 +17,5 @@ class RegistrationCase029(RegistrationBrowserCase):
         self.open_account_form()
         self.fill_account_fields()
         self.page.get_by_label('Recovery Question 2', exact=True).select_option('school_trip')
-        self.page.get_by_role('button', name='Create account', exact=True).click()
+        self.page.get_by_role('button', name='Send verification code', exact=True).click()
         expect(self.page.get_by_text('Choose two different recovery questions.', exact=True)).to_be_visible()

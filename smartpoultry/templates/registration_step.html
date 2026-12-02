@@ -11,24 +11,7 @@
 <body>
     <main class="signup-card">
         <div class="signup-brand"><img src="{% static 'images/smartpoultry_logo.svg' %}" alt="">SmartPoultry</div>
-        {% if step == 'email' %}
-            <h1>Create your account</h1>
-            <p>Enter your Gmail address to receive a six-digit verification code.</p>
-            <form method="post">
-                {% csrf_token %}
-                <label for="email">Gmail address</label>
-                <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required
-                    placeholder="you@gmail.com" value="{{ form.email.value|default_if_none:'' }}"
-                    {% if form.email.errors %}aria-invalid="true" aria-describedby="email-error"{% endif %}>
-                {% if form.email.errors %}<div class="signup-error" id="email-error" role="alert">{{ form.email.errors.0 }}</div>{% endif %}
-                <button class="signup-primary" type="submit">Send verification code</button>
-            </form>
-            <div class="signup-links">
-                {% if has_challenge %}<a href="{% url 'register_code' %}">Back to verification</a>{% endif %}
-                <a href="{% url 'resend_registration' %}">Resend a previous verification link</a>
-            </div>
-            <p class="signup-footer">Already have an account? <a href="{% url 'login' %}">Log in</a></p>
-        {% elif step == 'code' %}
+        {% if step == 'code' %}
             <h1>Check your inbox</h1>
             <p>{% if sent %}We’ve sent a verification code to{% else %}Enter the verification code sent to{% endif %} <strong class="signup-email">{{ email }}</strong>.</p>
             <form method="post" action="{% url 'register_code' %}" id="registrationCodeForm">
@@ -44,7 +27,7 @@
                         {% endfor %}
                     </div>
                 </fieldset>
-                <p class="signup-help" id="code-help">The code expires after 5 minutes.</p>
+                <p class="signup-help" id="code-help">{% if final_step %}Enter the code to finish creating your account. {% endif %}The code expires after 5 minutes.</p>
                 {% if error %}<p class="signup-error" id="code-error" role="alert">{{ error }}</p>{% endif %}
                 <button class="signup-primary" type="submit">Verify</button>
             </form>
@@ -53,7 +36,7 @@
                     {% csrf_token %}
                     <button class="signup-link" id="resendRegistrationCode" data-wait="{{ resend_after }}" type="submit">Resend code</button>
                 </form>
-                <a href="{% url 'register' %}">Change email address</a>
+                <a href="{% url 'register' %}">{% if final_step %}Edit account details or email{% else %}Change email address{% endif %}</a>
             </div>
         {% else %}
             <div class="signup-check" aria-hidden="true">✓</div>

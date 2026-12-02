@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Complete registration | SmartPoultry</title>
+    <title>Create your account | SmartPoultry</title>
     <link rel="stylesheet" href="{% static 'css/password_toggle.css' %}?v=2">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/register.css' %}?v=3">
@@ -13,9 +13,12 @@
     <div class="register-container">
         <div class="register-header">
             <img src="{% static 'images/smartpoultry_logo.svg' %}" alt="" class="register-logo">
-            <div class="register-brand"><h1>Complete your account</h1><p>SmartPoultry</p></div>
+            <div class="register-brand"><h1>{% if verified_email %}Complete your account{% else %}Create your account{% endif %}</h1><p>SmartPoultry</p></div>
         </div>
-        <p class="register-verified" role="status"><strong>Email verified</strong> <span>{{ verified_email }}</span></p>
+        {% if verified_email %}
+            <p class="register-verified" role="status"><strong>Email verified</strong> <span>{{ verified_email }}</span></p>
+            {{ account_form.email.errors }}
+        {% endif %}
         <form method="post">
             {% csrf_token %}
             {% if account_form.non_field_errors %}<div role="alert">{{ account_form.non_field_errors }}</div>{% endif %}
@@ -25,20 +28,31 @@
             <div class="row">
                 <div class="col-sm-6 mb-3">
                     <label for="first_name" class="form-label">First name</label>
-                    <input type="text" class="form-control" id="first_name" name="first_name" maxlength="150" autocomplete="given-name" value="{{ request.POST.first_name }}" required>
+                    <input type="text" class="form-control" id="first_name" name="first_name" maxlength="150" autocomplete="given-name" value="{{ account_form.first_name.value|default_if_none:'' }}" required>
                     {{ account_form.first_name.errors }}
                 </div>
                 <div class="col-sm-6 mb-3">
                     <label for="last_name" class="form-label">Last name</label>
-                    <input type="text" class="form-control" id="last_name" name="last_name" maxlength="150" autocomplete="family-name" value="{{ request.POST.last_name }}" required>
+                    <input type="text" class="form-control" id="last_name" name="last_name" maxlength="150" autocomplete="family-name" value="{{ account_form.last_name.value|default_if_none:'' }}" required>
                     {{ account_form.last_name.errors }}
                 </div>
             </div>
             <div class="mb-3">
                 <label for="username" class="form-label">Username</label>
-                <input type="text" class="form-control" id="username" placeholder="Enter username" name="username" maxlength="150" value="{{ request.POST.username }}" autocomplete="username" required>
+                <input type="text" class="form-control" id="username" placeholder="Enter username" name="username" maxlength="150" value="{{ account_form.username.value|default_if_none:'' }}" autocomplete="username" required>
                 {{ account_form.username.errors }}
             </div>
+            {% if not verified_email %}
+                <div class="mb-3">
+                    <label for="email" class="form-label">Gmail address</label>
+                    <input type="email" class="form-control" id="email" name="email" maxlength="254" autocomplete="email"
+                        placeholder="you@gmail.com" value="{{ account_form.email.value|default_if_none:'' }}" required
+                        {% if account_form.email.errors %}aria-invalid="true" aria-describedby="registrationEmailError"{% endif %}>
+                    {% if account_form.email.errors %}
+                        <div id="registrationEmailError" class="text-danger small mt-1" role="alert">{{ account_form.email.errors.0 }}</div>
+                    {% endif %}
+                </div>
+            {% endif %}
             <div class="mb-3">
                 <label for="password" class="form-label">Password</label>
                 <div class="password-field">
@@ -87,8 +101,15 @@
             </fieldset>
             </div>
             <div class="register-actions"><div class="register-action-buttons">
-                <button type="submit" class="btn btn-primary"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-3a7 7 0 0 1 14 0v3ZM20 8v8m-4-4h8"/></svg>Create account</button>
-                <a href="{% url 'register' %}" class="btn btn-outline-secondary">Use a different email</a>
+                {% if verified_email %}
+                    <button type="submit" class="btn btn-primary">Create account</button>
+                {% else %}
+                    <p class="form-text mb-0">Verify your Gmail address to finish creating your account.</p>
+                    <button type="submit" class="btn btn-primary">Send verification code</button>
+                {% endif %}
+                {% if has_challenge %}<a href="{% url 'register_code' %}" class="btn btn-outline-secondary">Back to verification</a>{% endif %}
+                <a href="{% url 'login' %}" class="btn btn-outline-secondary">Already have an account? Log in</a>
+                {% if not verified_email %}<a href="{% url 'resend_registration' %}">Resend a previous verification link</a>{% endif %}
             </div></div>
         </form>
     </div>
