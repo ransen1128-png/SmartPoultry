@@ -20,7 +20,8 @@ from .test_farm_branches import create_farm
 
 FARM_ADDRESS = {'province': 'Cebu', 'city': 'Argao', 'barangay': 'Poblacion', 'sitio': 'Upper Hill'}
 MATCHES = [
-    {'lat': '9.8813417', 'lon': '123.6014031', 'display_name': 'Poblacion, Argao, Cebu, Philippines'},
+    {'lat': '9.8813417', 'lon': '123.6014031', 'display_name': 'Poblacion, Argao, Cebu, Philippines',
+     'address': {'village': 'Poblacion', 'town': 'Argao', 'state': 'Cebu', 'country_code': 'ph'}},
     {'lat': '9.8962000', 'lon': '123.5783000', 'display_name': 'Argao, Cebu, Philippines'},
 ]
 
@@ -68,7 +69,8 @@ class FarmLocationTests(TestCase):
             self.assertFalse(confirmed(branch))
             page = self.client.get(self.action(branch, 'locate').url)
             self.assertContains(page, 'These matches can be approximate')
-            self.assertContains(page, 'Argao, Cebu, Philippines')
+            self.assertContains(page, 'Poblacion, Argao, Cebu, Philippines')
+            self.assertEqual(len(branch.location_suggestions['matches']), 1)
             self.assertNotContains(page, 'test-token')
             self.assertEqual(request.call_count, 2)
             self.assertRedirects(self.save_pin(branch, '9.896200', '123.578300'), self.map)
@@ -210,7 +212,11 @@ class FarmLocationTests(TestCase):
                 farm.refresh_from_db()
                 self.assertFalse(confirmed(farm))
                 self.assertIsNone(farm.latitude)
-                self.assertContains(page, 'These matches can be approximate')
+                self.assertContains(page, 'These matches can be approximate' if farm.location_suggestions['matches']
+                                    else 'No reliable match for the saved address')
+                self.assertEqual(bool(farm.location_suggestions['matches']), results[0] not in [
+                    town_only, other_barangay, similar_barangay,
+                ])
 
     def test_legacy_automatic_pin_remains_available_for_review_and_manual_confirmation(self):
         farm = create_farm(self.owner)
@@ -248,7 +254,12 @@ class FarmLocationTests(TestCase):
         locator = reverse('update_farm_location', args=['branch', branch.pk])
         result = {
             'place_id': 'google-test-place', 'geometry': {'location_type': 'ROOFTOP', 'location': {'lat': 10, 'lng': 123}},
-            'address_components': [{'long_name': value} for value in FARM_ADDRESS.values()]
+            'address_components': [
+                {'long_name': value, 'types': [component_type]}
+                for value, component_type in zip(FARM_ADDRESS.values(), (
+                    'administrative_area_level_2', 'locality', 'sublocality_level_1', 'route',
+                ))
+            ]
                 + [{'types': ['country'], 'short_name': 'PH', 'long_name': 'Philippines'}],
         }
 
@@ -286,6 +297,61 @@ class FarmLocationTests(TestCase):
         branch.refresh_from_db()
         self.assertEqual(branch.sitio, FARM_ADDRESS['sitio'])
         self.assertIsNone(branch.latitude)
+
+    @override_settings(GOOGLE_MAPS_GEOCODING_API_KEY='server-test-key', GOOGLE_MAPS_BROWSER_API_KEY='browser-test-key')
+    @patch('core.farm_locations.requests.get')
+    def test_google_retries_at_the_saved_barangay_when_full_address_returns_another_barangay(self, request):
+        farm = create_farm(self.owner)
+        Branch.objects.create(farm=farm, name='Paknaan branch', province='Cebu', city='Mandaue',
+                              barangay='Paknaan', sitio='Test zone')
+        branch = farm.branches.get()
+        components = [
+            {'types': ['country'], 'short_name': 'PH', 'long_name': 'Philippines'},
+            {'types': ['administrative_area_level_2'], 'long_name': 'Cebu'},
+            {'types': ['locality'], 'long_name': 'Mandaue City'},
+        ]
+        request.side_effect = [
+            Mock(status_code=200, json=Mock(return_value={'status': 'OK', 'results': [{
+                'place_id': place_id,
+                'address_components': components + [{'types': ['sublocality_level_1'], 'long_name': barangay}],
+            }]}))
+            for place_id, barangay in (('wrong-barangay', 'Looc'), ('saved-barangay', 'Pakna-an'))
+        ]
+        self.action(branch, 'locate')
+        branch.refresh_from_db()
+        self.assertFalse(confirmed(branch))
+        self.assertEqual(branch.location_suggestions['matches'], [{'place_id': 'saved-barangay'}])
+        self.assertEqual(
+            [call.kwargs['params']['address'] for call in request.call_args_list],
+            ['Test zone, Paknaan, Mandaue, Cebu, Philippines', 'Paknaan, Mandaue, Cebu, Philippines'],
+        )
+
+    @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
+    @patch('core.farm_locations.public_place_results')
+    def test_cached_wrong_barangay_pin_is_hidden_and_not_replaced_by_city_center(self, lookup):
+        farm = create_farm(self.owner)
+        Farm.objects.filter(pk=farm.pk).update(province='Cebu', city='Mandaue', barangay='Paknaan', sitio='Test zone')
+        farm.refresh_from_db()
+        farm.location_suggestions = {
+            'address_key': address_key(farm), 'status': 'suggested', 'source': 'public_places',
+            'matches': [{'latitude': '10.333330', 'longitude': '123.950000', 'label': 'Mandaue, Cebu, Philippines'}],
+        }
+        farm.save(update_fields=['location_suggestions'])
+        lookup.return_value = [
+            {'name': 'Paknaan', 'country_code': 'PH', 'admin2': 'Cebu', 'admin3': 'Mandaue',
+             'latitude': 10.33333, 'longitude': 123.95},
+            {'name': 'Looc', 'country_code': 'PH', 'admin2': 'Cebu', 'admin3': 'Mandaue',
+             'latitude': 10.32345, 'longitude': 123.94456},
+            {'name': 'Mandaue', 'country_code': 'PH', 'admin2': 'Cebu',
+             'latitude': 10.31844, 'longitude': 123.95112},
+        ]
+        page = self.client.get(self.map)
+        self.assertEqual(page.context['pins'], [])
+        self.assertTrue(page.context['entries'][0]['auto_lookup'])
+        page = self.client.get(self.action(farm, 'locate').url)
+        self.assertContains(page, 'No reliable match for the saved address')
+        self.assertEqual(page.context['pins'], [])
+        lookup.assert_called_once_with('paknaan')
 
     @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
     @patch('core.farm_locations.requests.get')
@@ -346,6 +412,7 @@ class FarmLocationBrowserTests(StaticLiveServerTestCase):
                 'latitude': latitude, 'longitude': '123.700000', 'label': address,
                 'name': name, 'address_type': 'locality' if site == 'Approximate Site' else 'farm',
                 'places': [site, FARM_ADDRESS['barangay'], FARM_ADDRESS['city'], FARM_ADDRESS['province']],
+                'localities': [FARM_ADDRESS['barangay']],
             }]}
 
         with patch('core.farm_locations.geocode', side_effect=lookup), sync_playwright() as playwright:
@@ -420,7 +487,9 @@ class FarmLocationBrowserTests(StaticLiveServerTestCase):
                 expect(marker('Second Branch')).to_have_count(1)
                 expect(marker('First Branch')).to_have_count(0)
                 row.get_by_role('button', name='Retry').click()
-                expect(map_page.get_by_text('No address match was found.', exact=False)).to_be_visible()
+                expect(map_page.get_by_text('No reliable match for the saved address', exact=False)).to_be_visible()
+                expect(map_page.locator('#farmPinForm [name=latitude]')).to_have_value('')
+                expect(map_page.get_by_role('button', name='Confirm Location')).to_be_disabled()
                 map_page.get_by_role('link', name='Cancel', exact=True).click()
                 row.get_by_role('link', name='Place pin manually').click()
                 expect(map_page.locator('#farmPinForm')).to_be_visible()

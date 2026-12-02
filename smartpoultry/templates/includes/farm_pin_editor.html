@@ -4,7 +4,7 @@
                     <h3 id="pinEditorTitle" class="h6">Set location for {{ selected.name }}</h3>
                     <p class="text-muted mb-2">{{ selected.address|default:'No saved address' }}</p>
                     {% if selected.needs_review %}
-                        <p class="text-warning-emphasis mb-2">{% if selected.address_changed %}The address changed.{% else %}The previous lookup returned an unverified location.{% endif %} Review the suggested location or move the previous pin before confirming.</p>
+                        <p class="text-warning-emphasis mb-2">{% if selected.address_changed %}The address changed.{% else %}The previous lookup returned an unverified location.{% endif %} Review a new suggestion or place the pin before confirming.</p>
                     {% endif %}
                     {% if selected.lookup.source == 'public_places' %}
                         <p class="mb-2">The pin shows the approximate area. Check it and move it if needed before confirming.</p>
@@ -20,9 +20,9 @@
                     {% elif selected.lookup.status == 'missing_address' %}
                         <p class="mb-2">Add an address in Farms to get suggestions, or place the pin manually.</p>
                     {% elif selected.lookup.status == 'needs_address_components' %}
-                        <p class="mb-2">Add the city or municipality and province in Farms to search for a suggested location.</p>
+                        <p class="mb-2">Add the barangay, city or municipality, and province in Farms to search for a suggested location.</p>
                     {% elif selected.lookup.status == 'no_match' %}
-                        <p class="mb-2">No address match was found. Place the pin manually.</p>
+                        <p class="mb-2">No reliable match for the saved address was found. Place the pin manually.</p>
                     {% elif selected.lookup.status == 'unavailable' %}
                         <p class="mb-2">Address lookup is unavailable. Place the pin manually or try the lookup again.</p>
                     {% endif %}
@@ -33,8 +33,8 @@
                         <input type="hidden" name="address_key" value="{{ selected.address_key }}">
                         <input type="hidden" name="place_id" value="">
                         {% with match=selected.lookup.matches.0 %}
-                        <input type="hidden" name="latitude" value="{% if match %}{{ match.latitude }}{% else %}{{ selected.latitude|unlocalize|default_if_none:'' }}{% endif %}">
-                        <input type="hidden" name="longitude" value="{% if match %}{{ match.longitude }}{% else %}{{ selected.longitude|unlocalize|default_if_none:'' }}{% endif %}">
+                        <input type="hidden" name="latitude" value="{% if match %}{{ match.latitude }}{% else %}{{ selected.latitude|default_if_none:''|unlocalize }}{% endif %}">
+                        <input type="hidden" name="longitude" value="{% if match %}{{ match.longitude }}{% else %}{{ selected.longitude|default_if_none:''|unlocalize }}{% endif %}">
                         {% endwith %}
                         <p class="small text-danger mb-0" data-pin-feedback role="alert"></p>
                         <div class="col-12 d-flex flex-wrap gap-2">

@@ -20,6 +20,9 @@ from django.views.decorators.http import require_POST, require_safe
 from .models import Branch, Farm
 
 
+SUGGESTION_VERSION = 2
+
+
 def lookup_address(record):
     address = record.display_address.strip()
     if address and address.rsplit(',', 1)[-1].strip().casefold() != 'philippines':
@@ -102,6 +105,11 @@ def geocode(address):
                 'name': str(result.get('name') or '')[:255],
                 'address_type': result.get('addresstype'),
                 'places': [str(value)[:120] for value in details.values()][:20] if isinstance(details, dict) else [],
+                'localities': [
+                    str(details[key])[:120] for key in (
+                        'barangay', 'village', 'suburb', 'quarter', 'neighbourhood', 'hamlet', 'city_district', 'locality',
+                    ) if key in details
+                ] if isinstance(details, dict) else [],
             })
     return {'status': 'suggested' if matches else 'no_match', 'matches': matches}
 
@@ -113,6 +121,10 @@ PLACE_NOISE = {'city', 'of', 'municipality', 'municipal', 'barangay', 'brgy', 'p
 def place_words(value):
     words = ''.join(ch if ch.isalnum() else ' ' for ch in value.casefold()).split()
     return tuple(word for word in words if word not in PLACE_NOISE) or tuple(words)
+
+
+def barangay_name(value):
+    return ''.join(place_words(value))
 
 
 def public_place_results(place):
@@ -139,40 +151,39 @@ def public_place_results(place):
 
 
 def public_place_lookup(record):
+    barangay = place_words(record.barangay)
     city = place_words(record.city)
     province = place_words(record.province)
-    if not (city and province):
+    if not (barangay and city and province):
         return {'status': 'needs_address_components', 'matches': []}
-    unavailable = False
-    for place in dict.fromkeys((place_words(record.barangay), city)):
-        if not place:
+    results = public_place_results(' '.join(barangay))
+    if results is None:
+        return {'status': 'unavailable', 'matches': []}
+    matches = []
+    for result in results:
+        if not isinstance(result, dict) or result.get('country_code') != 'PH':
             continue
-        results = public_place_results(' '.join(place))
-        if results is None:
-            unavailable = True
+        name = str(result.get('name') or '')
+        areas = {place_words(str(result.get(f'admin{index}') or '')) for index in range(1, 5)}
+        if barangay_name(name) != barangay_name(record.barangay) or province not in areas or city not in areas:
             continue
-        matches = []
-        for result in results:
-            if not isinstance(result, dict) or result.get('country_code') != 'PH':
-                continue
-            name = str(result.get('name') or '')
-            areas = {place_words(str(result.get(f'admin{index}') or '')) for index in range(1, 5)}
-            if place_words(name) != place or province not in areas or (place != city and city not in areas):
-                continue
-            try:
-                pin = PinForm({field: Decimal(str(result[field])).quantize(Decimal('.000001'))
-                               for field in ('latitude', 'longitude')})
-            except (KeyError, InvalidOperation):
-                continue
-            if pin.is_valid():
-                label = ', '.join(dict.fromkeys((name, record.city, record.province, 'Philippines')))
-                matches.append({
-                    **{field: str(value) for field, value in pin.cleaned_data.items()},
-                    'label': label[:512], 'address_type': 'locality',
-                })
-        if matches:
-            return {'status': 'suggested', 'matches': matches[:5], 'source': 'public_places'}
-    return {'status': 'unavailable' if unavailable else 'no_match', 'matches': []}
+        try:
+            pin = PinForm({field: Decimal(str(result[field])).quantize(Decimal('.000001'))
+                           for field in ('latitude', 'longitude')})
+        except (KeyError, InvalidOperation):
+            continue
+        if not pin.is_valid():
+            continue
+        # Whole-arcminute points can land in the next barangay even when the name matches.
+        arcminutes = [coordinate * 60 for coordinate in pin.cleaned_data.values()]
+        if all(abs(value - round(value)) <= Decimal('.0003') for value in arcminutes):
+            continue
+        label = ', '.join(dict.fromkeys((name, record.city, record.province, 'Philippines')))
+        matches.append({
+            **{field: str(value) for field, value in pin.cleaned_data.items()},
+            'label': label[:512], 'address_type': 'locality',
+        })
+    return {'status': 'suggested' if matches else 'no_match', 'matches': matches[:5], 'source': 'public_places'}
 
 
 def exact_match(record, result):
@@ -197,7 +208,11 @@ def exact_match(record, result):
 
 def stored_suggestions(record):
     cached = record.location_suggestions
-    return cached if cached.get('address_key') == address_key(record) else {}
+    if cached.get('address_key') != address_key(record):
+        return {}
+    if not confirmed(record) and cached.get('version') != SUGGESTION_VERSION:
+        return {}
+    return cached
 
 
 def google_enabled():
@@ -211,11 +226,14 @@ def complete_address(record):
     return all(value.strip() for value in (record.province, record.city, record.barangay))
 
 
-def google_lookup(record):
+def google_lookup(record, *, barangay_only=False):
     """Keep Google's place IDs, and resolve coordinates on the Google map."""
+    address = lookup_address(record)
+    if barangay_only:
+        address = ', '.join((record.barangay, record.city, record.province, 'Philippines'))
     try:
         response = requests.get('https://maps.googleapis.com/maps/api/geocode/json', params={
-            'address': lookup_address(record), 'components': 'country:PH',
+            'address': address, 'components': 'country:PH',
             'key': settings.GOOGLE_MAPS_GEOCODING_API_KEY,
         }, timeout=(2, 4), allow_redirects=False)
         response.raise_for_status()
@@ -235,10 +253,19 @@ def google_lookup(record):
         components = [part for part in (item.get('address_components') or []) if isinstance(part, dict)]
         if not any('country' in (part.get('types') or []) and part.get('short_name') == 'PH' for part in components):
             continue
-        matches.append({'place_id': item['place_id']})
         places = {place_words(str(part.get('long_name') or '')) for part in components}
+        localities = {
+            barangay_name(str(part.get('long_name') or ''))
+            for part in components
+            if any(kind in {'locality', 'neighborhood'} or kind.startswith(('sublocality', 'administrative_area_level_'))
+                   for kind in (part.get('types') or []))
+        }
+        if (not complete_address(record) or barangay_name(record.barangay) not in localities
+                or any(place_words(value) not in places for value in (record.province, record.city))):
+            continue
+        matches.append({'place_id': item['place_id']})
         exact = (
-            complete_address(record) and len(results) == 1 and not item.get('partial_match')
+            not barangay_only and len(results) == 1 and not item.get('partial_match')
             and (item.get('geometry') or {}).get('location_type') == 'ROOFTOP'
             and all(place_words(value) in places for value in (record.province, record.city, record.barangay, record.sitio) if value)
         )
@@ -257,6 +284,17 @@ def refresh_suggestions(record, *, retry=False):
     address = lookup_address(record)
     use_google = google_enabled() and bool(address)
     result = google_lookup(record) if use_google else geocode(address)
+    if use_google and record.sitio and complete_address(record) and result['status'] == 'no_match':
+        result = google_lookup(record, barangay_only=True)
+    if not use_google and result['status'] == 'suggested':
+        matches = []
+        for match in result['matches']:
+            places = {place_words(value) for value in match.get('places', [])}
+            localities = {barangay_name(value) for value in match.get('localities', [])}
+            if (complete_address(record) and barangay_name(record.barangay) in localities
+                    and all(place_words(part) in places for part in (record.province, record.city))):
+                matches.append(match)
+        result = {**result, 'status': 'suggested' if matches else 'no_match', 'matches': matches}
     if not use_google and settings.FARM_PUBLIC_PLACE_LOOKUP and result['status'] in {'unavailable', 'no_match'}:
         result = public_place_lookup(record)
     # Fetch remotely outside the transaction. Discard the response if the
@@ -268,7 +306,7 @@ def refresh_suggestions(record, *, retry=False):
             if result['status'] == 'auto_confirmed':
                 saved.latitude = saved.longitude = None
                 saved.confirmed_location_address = key
-                saved.location_suggestions = {'address_key': key, **result}
+                saved.location_suggestions = {'address_key': key, 'version': SUGGESTION_VERSION, **result}
                 saved.save(update_fields=['latitude', 'longitude', 'confirmed_location_address', 'location_suggestions'])
             elif match:
                 saved.latitude = Decimal(match['latitude'])
@@ -279,7 +317,7 @@ def refresh_suggestions(record, *, retry=False):
                 }
                 saved.save(update_fields=['latitude', 'longitude', 'confirmed_location_address', 'location_suggestions'])
             elif stored_suggestions(saved).get('status') != 'suggested':
-                saved.location_suggestions = {'address_key': key, **result}
+                saved.location_suggestions = {'address_key': key, 'version': SUGGESTION_VERSION, **result}
                 saved.save(update_fields=['location_suggestions'])
 
 
@@ -307,7 +345,8 @@ def location_entry(record, kind, *, allow_legacy_lookup=False):
                             and lookup_enabled() and not is_confirmed and not suggestions),
         'confirmed': is_confirmed, 'needs_review': record.latitude is not None and not is_confirmed,
         'address_changed': record.confirmed_location_address != address_key(record),
-        'latitude': record.latitude, 'longitude': record.longitude,
+        'latitude': record.latitude if is_confirmed else None,
+        'longitude': record.longitude if is_confirmed else None,
         'address_key': address_key(record), 'lookup': suggestions,
     }
 
