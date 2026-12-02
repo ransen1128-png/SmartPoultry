@@ -8,6 +8,8 @@
                     {% endif %}
                     {% if selected.lookup.source == 'public_places' %}
                         <p class="mb-2">The pin shows the approximate area. Check it and move it if needed before confirming.</p>
+                    {% elif selected.lookup.source == 'barangay_boundaries' %}
+                        <p class="mb-2">The pin marks the saved barangay. Move it to the farm's exact spot before confirming.</p>
                     {% endif %}
                     {% if selected.lookup.matches %}
                         <p class="mb-2">These matches can be approximate. Choose a match, then confirm the pin or move it to the correct spot.</p>

@@ -327,8 +327,9 @@ class FarmLocationTests(TestCase):
         )
 
     @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
+    @patch('core.farm_locations.barangay_boundary_point', return_value=None)
     @patch('core.farm_locations.public_place_results')
-    def test_cached_wrong_barangay_pin_is_hidden_and_not_replaced_by_city_center(self, lookup):
+    def test_cached_wrong_barangay_pin_is_hidden_and_not_replaced_by_city_center(self, lookup, _point):
         farm = create_farm(self.owner)
         Farm.objects.filter(pk=farm.pk).update(province='Cebu', city='Mandaue', barangay='Paknaan', sitio='Test zone')
         farm.refresh_from_db()
@@ -352,6 +353,45 @@ class FarmLocationTests(TestCase):
         self.assertContains(page, 'No reliable match for the saved address')
         self.assertEqual(page.context['pins'], [])
         lookup.assert_called_once_with('paknaan')
+
+    @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
+    @patch('core.farm_locations.barangay_data')
+    @patch('core.farm_locations.public_place_results')
+    def test_automatic_lookup_replaces_coarse_paknaan_pin_with_barangay_boundary_point(self, lookup, data):
+        farm = create_farm(self.owner)
+        Farm.objects.filter(pk=farm.pk).update(province='Cebu', city='Mandaue', barangay='Paknaan', sitio='Test zone')
+        farm.refresh_from_db()
+        farm.location_suggestions = {'address_key': address_key(farm), 'version': 2,
+                                     'status': 'no_match', 'matches': []}
+        farm.save(update_fields=['location_suggestions'])
+        lookup.return_value = [{'name': 'Paknaan', 'country_code': 'PH', 'admin2': 'Cebu', 'admin3': 'Mandaue',
+                                'latitude': 10.33333, 'longitude': 123.95}]
+        files = {
+            'index': {'regions': [{
+                'provinces': [{'name': 'Cebu', 'code': '0702200000'}],
+                'independent': [{'name': 'City of Mandaue', 'code': '0731300000'}],
+            }]},
+            'areas/0702200000': {'cities': []},
+            'areas/0731300000': {'cities': [{
+                'name': 'City of Mandaue',
+                'barangays': [['0731300020', 'Pakna-an'], ['0731300016', 'Looc']],
+            }]},
+            'points/0731300000': {'b': {'0731300020': [10.3447, 123.9608], '0731300016': [10.32, 123.95]}},
+        }
+        data.side_effect = files.__getitem__
+        page = self.client.get(self.map)
+        self.assertTrue(page.context['entries'][0]['auto_lookup'])
+        response = self.client.post(
+            reverse('update_farm_location', args=['farm', farm.pk]),
+            {'action': 'locate', 'automatic': '1'}, HTTP_ACCEPT='application/json',
+        )
+        entry = response.json()['entry']
+        self.assertEqual(entry['lookup']['source'], 'barangay_boundaries')
+        self.assertEqual((entry['match']['latitude'], entry['match']['longitude']), ('10.3447', '123.9608'))
+        self.assertFalse(entry['confirmed'])
+        editor = self.client.get(self.map, {'edit': entry['key']})
+        self.assertContains(editor, 'The pin marks the saved barangay.')
+        self.assertEqual(self.client.get(self.map).context['pins'][0]['longitude'], '123.9608')
 
     @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
     @patch('core.farm_locations.requests.get')

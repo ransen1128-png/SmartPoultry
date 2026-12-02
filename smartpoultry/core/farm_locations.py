@@ -20,7 +20,8 @@ from django.views.decorators.http import require_POST, require_safe
 from .models import Branch, Farm
 
 
-SUGGESTION_VERSION = 2
+SUGGESTION_VERSION = 3
+BARANGAY_DATA_URL = 'https://cdn.jsdelivr.net/gh/Tenasia/ph-psgc@2026-Q2/psgc'
 
 
 def lookup_address(record):
@@ -150,6 +151,50 @@ def public_place_results(place):
     return matches
 
 
+def barangay_data(path):
+    key = f'farm-psgc-2026-Q2:{path}'
+    data = cache.get(key)
+    if data is None:
+        try:
+            response = requests.get(f'{BARANGAY_DATA_URL}/{path}.json', timeout=(2, 3), allow_redirects=False)
+            response.raise_for_status()
+            data = response.json() if response.status_code == 200 else None
+        except (requests.RequestException, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        cache.set(key, data, 86400)
+    return data
+
+
+def barangay_boundary_point(record):
+    """Find a point inside the saved barangay after validating its public locality."""
+    city_name = place_words(record.city)
+    province_name = place_words(record.province)
+    area_codes = set()
+    for region in barangay_data('index').get('regions', []):
+        provinces = [province['code'] for province in region['provinces']
+                     if place_words(province['name']) == province_name]
+        if provinces:
+            area_codes.update(provinces)
+            area_codes.update(city['code'] for city in region['independent']
+                              if place_words(city['name']) == city_name)
+    matches = []
+    for area_code in sorted(area_codes):
+        if not (isinstance(area_code, str) and len(area_code) == 10 and area_code.isascii() and area_code.isdigit()):
+            continue
+        for city in barangay_data(f'areas/{area_code}').get('cities', []):
+            if place_words(city['name']) != city_name:
+                continue
+            for code, name, *_ in city['barangays']:
+                if barangay_name(name) == barangay_name(record.barangay):
+                    matches.append((area_code, code))
+    if len(matches) == 1:
+        area_code, code = matches[0]
+        return barangay_data(f'points/{area_code}').get('b', {}).get(code)
+    return None
+
+
 def public_place_lookup(record):
     barangay = place_words(record.barangay)
     city = place_words(record.city)
@@ -160,6 +205,7 @@ def public_place_lookup(record):
     if results is None:
         return {'status': 'unavailable', 'matches': []}
     matches = []
+    coarse_match = False
     for result in results:
         if not isinstance(result, dict) or result.get('country_code') != 'PH':
             continue
@@ -177,12 +223,21 @@ def public_place_lookup(record):
         # Whole-arcminute points can land in the next barangay even when the name matches.
         arcminutes = [coordinate * 60 for coordinate in pin.cleaned_data.values()]
         if all(abs(value - round(value)) <= Decimal('.0003') for value in arcminutes):
+            coarse_match = True
             continue
         label = ', '.join(dict.fromkeys((name, record.city, record.province, 'Philippines')))
         matches.append({
             **{field: str(value) for field, value in pin.cleaned_data.items()},
             'label': label[:512], 'address_type': 'locality',
         })
+    if not matches and coarse_match:
+        point = barangay_boundary_point(record)
+        if isinstance(point, list) and len(point) == 2:
+            pin = PinForm(dict(zip(('latitude', 'longitude'), point)))
+            if pin.is_valid():
+                match = {field: str(value) for field, value in pin.cleaned_data.items()}
+                match['label'] = f'{record.barangay}, {record.city}, {record.province}, Philippines'
+                return {'status': 'suggested', 'matches': [match], 'source': 'barangay_boundaries'}
     return {'status': 'suggested' if matches else 'no_match', 'matches': matches[:5], 'source': 'public_places'}
 
 
@@ -295,8 +350,10 @@ def refresh_suggestions(record, *, retry=False):
                     and all(place_words(part) in places for part in (record.province, record.city))):
                 matches.append(match)
         result = {**result, 'status': 'suggested' if matches else 'no_match', 'matches': matches}
-    if not use_google and settings.FARM_PUBLIC_PLACE_LOOKUP and result['status'] in {'unavailable', 'no_match'}:
-        result = public_place_lookup(record)
+    if settings.FARM_PUBLIC_PLACE_LOOKUP and result['status'] in {'unavailable', 'no_match'}:
+        fallback = public_place_lookup(record)
+        if not use_google or fallback['status'] == 'suggested':
+            result = fallback
     # Fetch remotely outside the transaction. Discard the response if the
     # address or confirmation changed while the provider was working.
     with transaction.atomic():
@@ -392,6 +449,7 @@ def locations_page(request):
         'tile_attribution_url': settings.FARM_MAP_TILE_ATTRIBUTION_URL,
         'geocoder_attribution': settings.FARM_GEOCODER_ATTRIBUTION,
         'public_place_attribution': any(entry['lookup'].get('source') == 'public_places' for entry in entries),
+        'barangay_attribution': settings.FARM_PUBLIC_PLACE_LOOKUP,
     })
 
 
