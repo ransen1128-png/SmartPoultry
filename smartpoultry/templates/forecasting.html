@@ -39,7 +39,20 @@
 
 <div class="panel-card">
     <div class="panel-title">Revenue Forecast — {{ selected_branch.name|default:'All branches' }}</div>
+    <p class="small text-muted">The charts keep the first forecast shown for each month. Current-month totals are month to date. The summary cards show the latest next-month projections.</p>
     <canvas id="forecastChart"></canvas>
+</div>
+<div class="panel-card mt-3">
+    <div class="panel-title">Expenses Forecast — {{ selected_branch.name|default:'All branches' }}</div>
+    <canvas id="expenseForecastChart"></canvas>
+</div>
+<div class="panel-card mt-3">
+    <div class="panel-title">Profit Forecast — {{ selected_branch.name|default:'All branches' }}</div>
+    <canvas id="profitForecastChart"></canvas>
+</div>
+<div class="panel-card mt-3">
+    <div class="panel-title">Egg Production Forecast — {{ selected_branch.name|default:'All branches' }}</div>
+    <canvas id="eggForecastChart"></canvas>
 </div>
 {% endblock %}
 
@@ -48,33 +61,43 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const chartData = JSON.parse(document.getElementById('forecast-chart-data').textContent);
-        const ctx = document.getElementById('forecastChart').getContext('2d');
-        new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: chartData.labels,
-                datasets: [
-                    {
-                        label: 'Actual Revenue',
-                        data: chartData.actualRevenue,
-                        borderColor: 'rgb(75, 192, 192)',
-                        backgroundColor: 'rgba(75, 192, 192, 0.12)',
-                        fill: true,
-                        tension: 0.25
-                    },
-                    {
-                        label: 'Forecast Revenue',
-                        data: chartData.forecastRevenue,
-                        borderColor: '#0b6ee8',
-                        borderDash: [5, 5],
-                        backgroundColor: 'rgba(11, 110, 232, 0.12)',
-                        fill: true,
-                        tension: 0.25
-                    }
-                ]
-            },
-            options: { responsive: true, maintainAspectRatio: false }
-        });
+        const charts = [
+            ['forecastChart', 'Revenue'],
+            ['expenseForecastChart', 'Expenses'],
+            ['profitForecastChart', 'Profit'],
+            ['eggForecastChart', 'Eggs']
+        ];
+        for (const [id, metric] of charts) {
+            new Chart(document.getElementById(id), {
+                type: 'line',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [
+                        {
+                            label: 'Actual ' + metric,
+                            data: chartData['actual' + metric],
+                            borderColor: 'rgb(75, 192, 192)',
+                            backgroundColor: 'rgba(75, 192, 192, 0.12)',
+                            fill: true,
+                            tension: 0.25
+                        },
+                        {
+                            label: 'Forecast ' + metric,
+                            data: chartData['forecast' + metric],
+                            borderColor: '#0b6ee8',
+                            borderDash: [5, 5],
+                            backgroundColor: 'rgba(11, 110, 232, 0.12)',
+                            fill: true,
+                            tension: 0.25
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false }
+                }
+            });
+        }
     });
 </script>
 {% endblock %}

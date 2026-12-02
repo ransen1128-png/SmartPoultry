@@ -3,6 +3,7 @@ from collections import defaultdict
 from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
+from analytics.forecast_charts import aligned_forecasts
 from expenses.models import Expense
 from flocks.models import Flock
 from inventory.models import Inventory,InventoryDistribution
@@ -21,7 +22,8 @@ def forecast_context(user,branches,selected_branch=None):
     today=timezone.localdate();month=today.replace(day=1)
     start=add_months(month,-23)
     history=[add_months(month,index) for index in range(-5,1)]
-    future=[add_months(month,index) for index in (1,2,3)]
+    chart_months = [add_months(month, offset) for offset in range(-6, 6)]
+    future = chart_months[6:]
     def monthly(model,field,**extra):
         return list(model.objects.filter(user=user,date__gte=start,date__lte=today,**extra)
             .annotate(month=TruncMonth('date')).order_by().values('branch_id','month').annotate(total=Sum(field)))
@@ -34,7 +36,7 @@ def forecast_context(user,branches,selected_branch=None):
     deliveries=list(InventoryDistribution.objects.filter(user=user,inventory__item_type='feed',reversed_at__isnull=True,
         date__gte=history[0],date__lte=today).order_by('unit_snapshot').values('branch_id','unit_snapshot','package_size_snapshot','content_unit_snapshot').annotate(quantity=Sum('quantity')))
 
-    def project(branch_id=None):
+    def project(branch_id=None, include_chart=False):
         def series(rows):
             totals=defaultdict(float)
             for row in rows:
@@ -56,27 +58,44 @@ def forecast_context(user,branches,selected_branch=None):
                 unit=row['content_unit_snapshot'] if row['package_size_snapshot'] is not None else row['unit_snapshot']
                 quantity=row['quantity']*row['package_size_snapshot'] if row['package_size_snapshot'] is not None else row['quantity']
                 feed_deliveries[unit]+=float(quantity)
-        chart_end = max(income, default=month)
-        chart_history = [add_months(chart_end, offset) for offset in range(-5, 1)]
-        chart_future = [add_months(chart_end, offset) for offset in range(1, 4)]
-        chart_revenue = projected_revenue
-        if chart_future != future:
-            chart_revenue = random_forest_forecast(
-                f'{user.pk}:{branch_id}:revenue', income, month, chart_future,
-            )['forecasts']
-        return {'revenue_forecast':projected_revenue[0],
-            'expected_profit':round(projected_revenue[0]-projected_cost[0],2) if projected_revenue[0] is not None and projected_cost[0] is not None else None,
-            'production_forecast':reports['production']['forecasts'][0],
+        def difference(revenue_amount, expense_amount):
+            if revenue_amount is not None and expense_amount is not None:
+                return round(revenue_amount - expense_amount, 2)
+            return None
+
+        result = {'revenue_forecast':projected_revenue[1],
+            'expected_profit':difference(projected_revenue[1], projected_cost[1]),
+            'production_forecast':reports['production']['forecasts'][1],
             'model_reports':reports,
             'feed_demand':round(float(active_birds)*0.12*30,2),
             'feed_deliveries':[{'unit':unit,'quantity':quantity} for unit,quantity in sorted(feed_deliveries.items())],
             'encoded_months':len(set(income)|set(cost)|set(eggs)),
-            'has_encoded_data':bool(income_history or cost_history or egg_history or active_birds),
-            'chart_data':{'labels':[value.strftime('%b %Y') for value in chart_history + chart_future],
-                'actualRevenue':[income.get(value) for value in chart_history] + [None] * 3,
-                'forecastRevenue':[None] * 6 + chart_revenue}}
+            'has_encoded_data':bool(income_history or cost_history or egg_history or active_birds)}
+        if include_chart:
+            projections = {name: dict(zip(future, report['forecasts'])) for name, report in reports.items()}
+            projections['profit'] = {
+                period: difference(amount, cost_amount)
+                for period, amount, cost_amount in zip(future, projected_revenue, projected_cost)
+            }
+            saved = aligned_forecasts(user, f'forecasting:{branch_id or "all"}', chart_months, projections)
+            result['chart_data'] = {
+                'labels': [period.strftime('%b %Y') for period in chart_months],
+                'actualRevenue': [income.get(period) for period in chart_months],
+                'forecastRevenue': saved['revenue'],
+                'actualExpenses': [cost.get(period) for period in chart_months],
+                'forecastExpenses': saved['expenses'],
+                'actualEggs': [eggs.get(period) for period in chart_months],
+                'forecastEggs': saved['production'],
+                'actualProfit': [
+                    round(income.get(period, 0) - cost.get(period, 0), 2)
+                    if period in income or period in cost else None
+                    for period in chart_months
+                ],
+                'forecastProfit': saved['profit'],
+            }
+        return result
 
-    selected=project(selected_branch.pk if selected_branch else None)
+    selected=project(selected_branch.pk if selected_branch else None, include_chart=True)
     comparisons=[{'branch':branch,**project(branch.pk)} for branch in branches]
     return {**selected,'branches':branches,'selected_branch':selected_branch,'branch_forecasts':comparisons,
         'feed_stock':sum(row['quantity'] for row in stock),'feed_stock_by_unit':stock}

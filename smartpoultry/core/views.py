@@ -18,7 +18,7 @@ from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Min, Q, Sum
-from django.db.models.functions import TruncMonth
+from django.db.models.functions import TruncMonth, TruncWeek
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -918,6 +918,7 @@ def expenses_view(request):
 @login_required(login_url='login')
 def analytics_view(request):
     """Analytics and predictions view."""
+    from analytics.forecast_charts import aligned_forecasts
     from analytics.models import Prediction
     from expenses.models import Expense
     from production.models import ProductionRecord
@@ -931,9 +932,6 @@ def analytics_view(request):
         year = value.year + month_index // 12
         month = month_index % 12 + 1
         return value.replace(year=year, month=month, day=1)
-
-    def decimal_sum(queryset, field):
-        return queryset.aggregate(total=Sum(field))['total'] or 0
 
     def month_key(value):
         return value.date() if hasattr(value, 'date') else value
@@ -953,27 +951,23 @@ def analytics_view(request):
     history_start = add_months(current_month_start, -5)
     future_months = [add_months(current_month_start, offset) for offset in range(1, 7)]
     history_months = [add_months(history_start, offset) for offset in range(6)]
+    chart_months = [add_months(current_month_start, offset) for offset in range(-6, 6)]
 
     revenue_by_month = {
         month_key(item['month']): item['total'] or 0
-        for item in Revenue.objects.filter(user=request.user, date__gte=history_start,date__lte=today)
+        for item in Revenue.objects.filter(user=request.user, date__gte=chart_months[0], date__lte=today)
         .annotate(month=TruncMonth('date'))
         .values('month')
         .annotate(total=Sum('total_amount'))
     }
     expense_by_month = {
         month_key(item['month']): item['total'] or 0
-        for item in Expense.objects.filter(user=request.user, date__gte=history_start,date__lte=today)
+        for item in Expense.objects.filter(user=request.user, date__gte=chart_months[0], date__lte=today)
         .annotate(month=TruncMonth('date'))
         .values('month')
         .annotate(total=Sum('amount'))
     }
 
-    actual_revenue = [
-        float(revenue_by_month[month]) if month in revenue_by_month else None
-        for month in history_months
-    ]
-    actual_expenses = [float(expense_by_month.get(month, 0)) for month in history_months]
     # An unfinished month or week would look like a sudden drop, so projections use completed
     # periods. A farm that has recorded only in the current period still gets a projection.
     completed_months = [month for month in history_months if month < current_month_start]
@@ -985,37 +979,48 @@ def analytics_view(request):
         if month in revenue_by_month
     ]
     expense_forecast_source = [float(expense_by_month.get(month, 0)) for month in projection_months]
-    actual_profit = [
-        round((actual_revenue[index] or 0) - actual_expenses[index], 2)
-        for index in range(len(history_months))
-    ]
-
     predicted_revenue = trend_forecast(revenue_forecast_source, 6)
-    revenue_chart_end = max(revenue_by_month, default=current_month_start)
-    revenue_chart_history = [add_months(revenue_chart_end, offset) for offset in range(-5, 1)]
-    revenue_chart_future = [add_months(revenue_chart_end, offset) for offset in range(1, 7)]
     predicted_expenses = trend_forecast(expense_forecast_source, 6)
     predicted_profit = [
         round(predicted_revenue[index] - predicted_expenses[index], 2)
         for index in range(len(future_months))
     ]
 
-    week_starts = [today - timedelta(days=today.weekday() + (5 - index) * 7) for index in range(6)]
-    production_by_week = []
-    for week_start in week_starts:
-        week_end = week_start + timedelta(days=7)
-        production_by_week.append(float(decimal_sum(
-            ProductionRecord.objects.filter(
-                user=request.user,
-                product_type='eggs',
-                date__gte=week_start,
-                date__lt=week_end,
-                date__lte=today,
-            ),
-            'quantity',
-        )))
-    completed_weeks = production_by_week[:-1]
-    predicted_production = trend_forecast(completed_weeks if any(completed_weeks) else production_by_week, 6)
+    profit_by_month = {
+        month: revenue_by_month.get(month, 0) - expense_by_month.get(month, 0)
+        for month in revenue_by_month.keys() | expense_by_month.keys()
+    }
+
+    def chart_projection(periods, actuals):
+        completed = [actuals[period] for period in periods[:6] if period in actuals]
+        source = completed or [actuals[period] for period in periods[6:7] if period in actuals]
+        return dict(zip(periods[6:], trend_forecast(source, 6))) if source else {}
+
+    revenue_projection = chart_projection(chart_months, revenue_by_month)
+    expense_projection = chart_projection(chart_months, expense_by_month)
+    monthly_forecasts = aligned_forecasts(request.user, 'analytics', chart_months, {
+        'revenue': revenue_projection,
+        'expenses': expense_projection,
+        'profit': {
+            month: round(revenue_projection.get(month, 0) - expense_projection.get(month, 0), 2)
+            for month in revenue_projection.keys() | expense_projection.keys()
+        },
+    })
+    current_week = today - timedelta(days=today.weekday())
+    chart_weeks = [current_week + timedelta(weeks=offset) for offset in range(-6, 6)]
+    production_by_week = {
+        month_key(row['week']): row['total']
+        for row in ProductionRecord.objects.filter(
+            user=request.user, product_type='eggs', date__range=(chart_weeks[0], today),
+        ).annotate(week=TruncWeek('date')).order_by().values('week').annotate(total=Sum('quantity'))
+    }
+    production_projection = chart_projection(chart_weeks, production_by_week)
+    production_forecasts = aligned_forecasts(
+        request.user, 'analytics', chart_weeks, {'eggs': production_projection},
+    )
+    recent_weeks = [production_by_week.get(week, 0) for week in chart_weeks[1:7]]
+    completed_weeks = recent_weeks[:-1]
+    predicted_production = trend_forecast(completed_weeks if any(completed_weeks) else recent_weeks, 6)
 
     method = 'Recent-trend projection from completed periods'
     for index, forecast_month in enumerate(future_months):
@@ -1062,24 +1067,30 @@ def analytics_view(request):
     )
     actual_records.sort(key=lambda row:row['date'],reverse=True)
 
+    def actual_series(periods, values):
+        return [float(values[period]) if period in values else None for period in periods]
+
+    month_labels = [capfirst(month.strftime('%b %Y')) for month in chart_months]
     chart_data = {
         'actualVsPredicted': {
-            'labels': [capfirst(month.strftime('%b %Y')) for month in revenue_chart_history + revenue_chart_future],
-            'actualRevenue': [float(revenue_by_month[month]) if month in revenue_by_month else None
-                              for month in revenue_chart_history] + [None] * len(revenue_chart_future),
-            'predictedRevenue': [None] * len(revenue_chart_history) + (
-                predicted_revenue if revenue_by_month else [None] * len(revenue_chart_future)
-            ),
+            'labels': month_labels,
+            'actualRevenue': actual_series(chart_months, revenue_by_month),
+            'predictedRevenue': monthly_forecasts['revenue'],
         },
         'profit': {
-            'labels': [capfirst(month.strftime('%b %Y')) for month in future_months],
-            'values': predicted_profit,
+            'labels': month_labels,
+            'actual': actual_series(chart_months, profit_by_month),
+            'predicted': monthly_forecasts['profit'],
+        },
+        'expenses': {
+            'labels': month_labels,
+            'actual': actual_series(chart_months, expense_by_month),
+            'predicted': monthly_forecasts['expenses'],
         },
         'production': {
-            # Past weeks first, then the next six, so a forecast is never drawn over a past week.
-            'labels': [f'{week:%b} {week.day}' for week in week_starts + [week_starts[-1] + timedelta(days=7 * step) for step in range(1, 7)]],
-            'actual': production_by_week + [None] * 6,
-            'predicted': [None] * 6 + predicted_production,
+            'labels': [f'{week:%b} {week.day}, {week:%Y}' for week in chart_weeks],
+            'actual': actual_series(chart_weeks, production_by_week),
+            'predicted': production_forecasts['eggs'],
         },
     }
 
@@ -1088,7 +1099,6 @@ def analytics_view(request):
         'latest_predictions': latest_predictions,
         'actual_records': actual_records,
         'prediction_method': method,
-        'last_updated': timezone.now(),
     })
 
 

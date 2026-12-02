@@ -39,7 +39,7 @@ class NovemberFinancialBrowserCase(FeedInventoryBrowserCase):
 
 
 class MLPredictionsBrowserCase(NovemberFinancialBrowserCase):
-    forecast_months = ['Dec 2026', 'Jan 2027', 'Feb 2027', 'Mar 2027', 'Apr 2027', 'May 2027']
+    forecast_months = ['Nov 2026', 'Dec 2026', 'Jan 2027', 'Feb 2027', 'Mar 2027', 'Apr 2027']
 
     def setUp(self):
         super().setUp()

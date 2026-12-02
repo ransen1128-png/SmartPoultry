@@ -1,5 +1,6 @@
 from datetime import date,timedelta
 from decimal import Decimal
+from unittest.mock import patch
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -64,6 +65,27 @@ class BranchForecastTests(TestCase):
         self.assertEqual(response.context['chart_data']['forecastRevenue'][-3:],[1000]*3)
         self.assertContains(response,'Feed delivered to this branch')
         self.assertNotContains(response,'kg feed encoded')
+
+    def test_branch_charts_retain_each_metric_on_the_same_month_after_rollover(self):
+        Revenue.objects.filter(user=self.user, date__gt=self.today).delete()
+        url = reverse('forecasting')
+        with patch('core.branch_forecasting.timezone.localdate', return_value=self.today):
+            first = self.client.get(url, {'branch': self.north.pk}).context['chart_data']
+        next_month = add_months(self.today.replace(day=1), 1)
+        with patch('core.branch_forecasting.timezone.localdate', return_value=next_month):
+            rolled = self.client.get(url, {'branch': self.north.pk}).context['chart_data']
+            south = self.client.get(url, {'branch': self.south.pk}).context['chart_data']
+        self.assertEqual(len(rolled['labels']), 12)
+        self.assertEqual(rolled['labels'][:-1], first['labels'][1:])
+        for metric, north_value, south_value in (
+            ('Revenue', 1000, 2000), ('Expenses', 100, 500),
+            ('Profit', 900, 1500), ('Eggs', 10, 20),
+        ):
+            with self.subTest(metric=metric):
+                self.assertEqual(rolled['actual' + metric][5], north_value)
+                self.assertEqual(rolled['forecast' + metric][5], north_value)
+                self.assertEqual(south['actual' + metric][5], south_value)
+                self.assertIsNone(south['forecast' + metric][5])
 
     def test_distribution_cost_and_quantity_follow_receiving_branch(self):
         for feed in self.past_feeds:
