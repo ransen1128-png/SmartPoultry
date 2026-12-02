@@ -1588,7 +1588,7 @@ def reports_view(request):
     selected_branch = branches.filter(pk=branch).first() if is_record_id(branch) else None
     try:
         start = date.fromisoformat(request.GET.get('start', ''))
-        end = date.fromisoformat(request.GET.get('end', ''))
+        end = min(date.fromisoformat(request.GET.get('end', '')), today)
         if end < start:
             raise ValueError
     except ValueError:

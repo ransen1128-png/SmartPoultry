@@ -44,7 +44,7 @@
 <div class="modal fade" id="addReturnModal" tabindex="-1" aria-labelledby="addReturnTitle"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="addReturnTitle">Add Returned Item / Eggs</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body">
 <form id="returnExpenseForm">
 <div class="mb-3"><label class="form-label" for="returnBranch">Branch</label><select class="form-select" id="returnBranch" name="branch" required><option value="">Choose branch...</option>{% for branch in branches %}<option value="{{ branch.pk }}">{{ branch.name }}</option>{% endfor %}</select></div>
-<div class="mb-3"><label class="form-label" for="returnDate">Date</label><input class="form-control" id="returnDate" name="date" type="date" required></div>
+<div class="mb-3"><label class="form-label" for="returnDate">Date</label><input class="form-control" id="returnDate" name="date" type="date" max="{% now 'Y-m-d' %}" required></div>
 <div class="mb-3"><label class="form-label" for="returnType">Type</label><select class="form-select" id="returnType" name="expense_type"><option value="return_eggs">Return Eggs</option><option value="return_item">Return Item</option></select></div>
 <div class="mb-3" id="returnItemField" hidden><label class="form-label" for="returnItemName">Item Name</label><input class="form-control" id="returnItemName" name="return_item_name" maxlength="255"></div>
 <div class="mb-3"><label class="form-label" for="returnReason">Reason</label><input class="form-control" id="returnReason" name="description" maxlength="255" placeholder="Spoiled egg" required></div>
@@ -92,7 +92,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Date</label>
-                        <input type="date" class="form-control" name="date" required>
+                        <input type="date" max="{% now 'Y-m-d' %}" class="form-control" name="date" required>
                     </div>
                     <div class="mb-3" id="expenseCorrectionField" hidden>
                         <label class="form-label" for="expenseCorrectionReason">Reason for correction</label>

@@ -62,7 +62,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Date Purchased/Recorded</label>
-                        <input type="date" class="form-control" name="date_added" value="{{ today|date:'Y-m-d' }}" required>
+                        <input type="date" max="{{ today|date:'Y-m-d' }}" class="form-control" name="date_added" value="{{ today|date:'Y-m-d' }}" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Quantity (number of stock units)</label>
@@ -131,7 +131,7 @@
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label" for="distributionDate">Date distributed</label>
-                                    <input class="form-control" id="distributionDate" name="date" type="date" value="{{ today|date:'Y-m-d' }}" aria-describedby="distributionDateFeedback" required>
+                                    <input class="form-control" id="distributionDate" name="date" type="date" max="{{ today|date:'Y-m-d' }}" value="{{ today|date:'Y-m-d' }}" aria-describedby="distributionDateFeedback" required>
                                     <p id="distributionDateFeedback" class="text-danger small mt-1 mb-0" aria-live="polite"></p>
                                 </div>
                             </form>

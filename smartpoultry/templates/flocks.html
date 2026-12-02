@@ -82,7 +82,7 @@
                             <option value="broilers">Broilers</option>
                         </select>
                     </div>
-                    <div class="mb-3" id="placementDateField" hidden><label class="form-label" for="flockPlacementDate">Delivery / hatch date</label><input type="date" class="form-control" id="flockPlacementDate" name="placement_date"><small class="text-muted">For bought broilers, enter the actual delivery date; for your own chicks, enter the hatch date. Harvest and sale require 25 days. Expected readiness: days 25–60.</small><p id="flockReadinessWindow" class="text-muted mb-0"></p></div>
+                    <div class="mb-3" id="placementDateField" hidden><label class="form-label" for="flockPlacementDate">Delivery / hatch date</label><input type="date" max="{% now 'Y-m-d' %}" class="form-control" id="flockPlacementDate" name="placement_date"><small class="text-muted">For bought broilers, enter the actual delivery date; for your own chicks, enter the hatch date. Harvest and sale require 25 days. Expected readiness: days 25–60.</small><p id="flockReadinessWindow" class="text-muted mb-0"></p></div>
                     <div class="mb-3">
                         <label class="form-label" for="flockSource">Flock source</label>
                         <select class="form-select" name="acquisition_source" id="flockSource" required onchange="updateFlockPurchaseFields()"><option value="">Choose source...</option><option value="own">Raised on my farm</option><option value="purchased">Bought</option><option value="unknown" id="unknownFlockSource" hidden>Not recorded (existing flock)</option></select>
@@ -90,7 +90,7 @@
                     <div id="flockPurchaseFields" hidden>
                         <div class="mb-3"><label class="form-label" for="flockPurchaseAmount">Total chicken purchase cost (₱)</label><input type="number" min="0" step="0.01" class="form-control" id="flockPurchaseAmount" name="purchase_amount" value="0"></div>
                         <div class="mb-3"><label class="form-label" for="flockDeliveryCost">Delivery fee (₱)</label><input type="number" min="0" step="0.01" class="form-control" id="flockDeliveryCost" name="delivery_cost" value="0"></div>
-                        <div class="mb-3"><label class="form-label" for="flockPurchaseDate">Purchase date</label><input type="date" class="form-control" id="flockPurchaseDate" name="purchase_date"></div>
+                        <div class="mb-3"><label class="form-label" for="flockPurchaseDate">Purchase date</label><input type="date" max="{% now 'Y-m-d' %}" class="form-control" id="flockPurchaseDate" name="purchase_date"></div>
                         <div class="mb-3"><label class="form-label" for="flockSupplier">Supplier (optional)</label><input class="form-control" id="flockSupplier" name="supplier" maxlength="255"></div>
                         <p class="text-muted">Purchase cost plus delivery is recorded once in this branch's Expenses. Selling chicken or reducing live stock does not reduce the original purchase cost.</p>
                     </div>
@@ -128,7 +128,6 @@
         const broiler=document.getElementById('addFlockForm').elements.breed.value==='broilers';
         document.getElementById('placementDateField').hidden=!broiler;
         const input=document.getElementById('flockPlacementDate');input.required=broiler;
-        const date=new Date();input.max=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
         let text='';
         if(broiler && input.value){const start=new Date(input.value+'T00:00:00Z');const end=new Date(start);start.setUTCDate(start.getUTCDate()+25);end.setUTCDate(end.getUTCDate()+60);text='Ready from '+start.toISOString().slice(0,10)+'; expected window ends '+end.toISOString().slice(0,10)+'.';}
         document.getElementById('flockReadinessWindow').textContent=text;

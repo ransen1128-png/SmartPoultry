@@ -25,8 +25,8 @@
  </div>
  <form id="branchReportFilters" class="row g-3 align-items-end">
   <div class="col-md-3"><label for="reportBranch" class="form-label">Branch</label><select id="reportBranch" name="branch" class="form-select"><option value="">All branches</option><option value="unassigned">Unassigned farm costs</option>{% for branch in branches %}<option value="{{ branch.pk }}"{% if branch.pk == selected_branch.pk %} selected{% endif %}>{{ branch.name }}</option>{% endfor %}</select></div>
-  <div class="col-md-3"><label for="reportStart" class="form-label">From</label><input id="reportStart" name="start" type="date" class="form-control" value="{{ report_start|date:'Y-m-d' }}" required></div>
-  <div class="col-md-3"><label for="reportEnd" class="form-label">To</label><input id="reportEnd" name="end" type="date" class="form-control" value="{{ report_end|date:'Y-m-d' }}" required></div>
+  <div class="col-md-3"><label for="reportStart" class="form-label">From</label><input id="reportStart" name="start" type="date" max="{% now 'Y-m-d' %}" class="form-control" value="{{ report_start|date:'Y-m-d' }}" required></div>
+  <div class="col-md-3"><label for="reportEnd" class="form-label">To</label><input id="reportEnd" name="end" type="date" max="{% now 'Y-m-d' %}" class="form-control" value="{{ report_end|date:'Y-m-d' }}" required></div>
   <div class="col-md-3 d-flex flex-wrap gap-2 justify-content-md-end"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply Filter</button><a class="btn btn-outline-primary btn-sm" id="branchExpensesCsv" aria-disabled="true"><i class="bi bi-download me-1" aria-hidden="true"></i>Export CSV</a></div>
   <div class="col-12"><div class="form-check">
     <input class="form-check-input" type="checkbox" name="use_report_dates" id="useReportDates">

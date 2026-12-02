@@ -23,6 +23,8 @@ def filters(request):
     today=timezone.localdate()
     start=values.get('start',today.replace(day=1));end=values.get('end',today)
     if end<start: raise serializers.ValidationError('End date must be on or after start date.')
+    if end > today:
+        raise serializers.ValidationError('Report dates cannot be in the future.')
     branch=values.get('branch')
     if branch and branch!='unassigned':
         if not is_record_id(branch) or not Branch.objects.filter(pk=branch,farm__owner=request.user).exists():

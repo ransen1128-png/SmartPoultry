@@ -1,5 +1,6 @@
 import json
 from datetime import date, timedelta
+from html.parser import HTMLParser
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -80,6 +81,60 @@ class InputRuleTests(TestCase):
                              'purchase_amount': 10, 'purchase_date': (timezone.localdate() + timedelta(days=1)).isoformat()})
         self.assertEqual(response.status_code, 400)
         self.assertIn('purchase_date', response.json())
+
+    def test_farm_record_and_report_date_pickers_end_today(self):
+        class DateInputs(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.fields = []
+
+            def handle_starttag(self, tag, attrs):
+                attributes = dict(attrs)
+                if tag == 'input' and attributes.get('type') == 'date':
+                    self.fields.append(attributes)
+
+        today = timezone.localdate().isoformat()
+        pages = {
+            'flocks': 2,
+            'inventory': 3,
+            'revenue': 1,
+            'expenses': 2,
+            'production_record_create': 1,
+            'mortality_record_create': 1,
+            'health_record_create': 1,
+            'reports': 2,
+        }
+        for name, count in pages.items():
+            with self.subTest(page=name):
+                response = self.client.get(reverse(name))
+                self.assertEqual(response.status_code, 200)
+                inputs = DateInputs()
+                inputs.feed(response.content.decode())
+                self.assertEqual([field.get('max') for field in inputs.fields], [today] * count)
+
+        owner_without_farm = get_user_model().objects.create_user('new-farm-owner', email='new-farm@example.com')
+        self.client.force_login(owner_without_farm)
+        inputs = DateInputs()
+        inputs.feed(self.client.get(reverse('farm_branches')).content.decode())
+        self.assertEqual([field.get('max') for field in inputs.fields], [today])
+
+    def test_future_stock_purchase_and_report_ranges_are_rejected(self):
+        today = timezone.localdate().isoformat()
+        tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
+        purchase = {'item_type': 'feed', 'name': 'Feed', 'quantity': 5, 'unit': 'kg', 'cost_per_unit': 1}
+        url = reverse('inventory-list')
+        response = self.send(url, {**purchase, 'date_added': tomorrow})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('date_added', response.json())
+        self.assertEqual(self.send(url, {**purchase, 'date_added': today}).status_code, 201)
+
+        report = {'report_type': 'daily', 'start_date': today, 'end_date': tomorrow}
+        response = self.send('/api/reports/generate/', report)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('end_date', response.json())
+        self.assertEqual(self.send('/api/reports/generate/', {**report, 'end_date': today}).status_code, 201)
+        for endpoint in ('branch-expenses', 'feed-usage'):
+            self.assertEqual(self.client.get(f'/api/reports/{endpoint}/', {'start': today, 'end': tomorrow}).status_code, 400)
 
     def test_unusual_ids_are_not_server_errors(self):
         for value in ('²', '٣', '9' * 40, 'abc'):

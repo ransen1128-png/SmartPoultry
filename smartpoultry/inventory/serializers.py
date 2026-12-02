@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from rest_framework import serializers
 from core.input_rules import RecordDateMixin
 from .models import Inventory, InventoryDistribution, FeedType
@@ -38,6 +39,11 @@ class InventorySerializer(serializers.ModelSerializer):
 
     def get_is_low_stock(self,item):
         return item.minimum_stock is not None and item.quantity<=item.minimum_stock
+
+    def validate_date_added(self, value):
+        if value != getattr(self.instance, 'date_added', None) and value > timezone.localdate():
+            raise serializers.ValidationError('The inventory purchase or recorded date cannot be in the future.')
+        return value
 
     def validate(self,attrs):
         for field in ('quantity','cost_per_unit','minimum_stock'):

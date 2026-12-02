@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 from core.input_rules import is_record_id
 from core.models import Branch
@@ -12,6 +13,11 @@ class ReportSerializer(serializers.ModelSerializer):
         end = attrs.get('end_date', getattr(self.instance, 'end_date', None))
         if start and end and end < start:
             raise serializers.ValidationError({'end_date': 'End date must be on or after the start date.'})
+        today = timezone.localdate()
+        for field in ('start_date', 'end_date'):
+            value = attrs.get(field)
+            if value and value != getattr(self.instance, field, None) and value > today:
+                raise serializers.ValidationError({field: 'Report dates cannot be in the future.'})
         branch_filter = attrs.get('branch_filter')
         if branch_filter is not None:
             if branch_filter in ('', 'unassigned'):

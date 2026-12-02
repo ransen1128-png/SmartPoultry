@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 from production.models import MortalityRecord, ProductionRecord
 from .input_rules import RecordDateFormMixin, is_record_id
 
@@ -14,7 +15,7 @@ class StyledModelForm(forms.ModelForm):
             field.widget.attrs['class'] = css_class
             if name in self.date_input_fields:
                 field.widget = forms.DateInput(
-                    attrs={'class': 'form-control', 'type': 'date'},
+                    attrs={'class': 'form-control', 'type': 'date', 'max': timezone.localdate().isoformat()},
                     format='%Y-%m-%d',
                 )
 
