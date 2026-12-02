@@ -19,7 +19,7 @@ class MLPredictionsCase126(MLPredictionsBrowserCase):
         actual = chart['series']['Actual Revenue']
         forecast = chart['series']['Forecast Revenue']
         self.assertEqual(actual[november], 332)
-        self.assertIsNone(forecast[november])
-        self.assertEqual(chart['labels'][november + 1:], self.forecast_months)
+        self.assertEqual(forecast[november], 332)
+        self.assertEqual(chart['labels'][november:], self.forecast_months)
         self.assertTrue(all(value is None for value in actual[november + 1:]))
         self.assertTrue(all(isfinite(value) for value in forecast[november + 1:]))

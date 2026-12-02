@@ -9,7 +9,8 @@
     </div>
     <div class="card-body">
         <canvas id="predictionChart"></canvas>
-        <small class="text-muted d-block mt-3">Method: {{ prediction_method }} (average of the last three plus the recent slope). See <a href="{% url 'forecasting' %}">Forecasting</a> for forecasts compared against a previous-value baseline. Updated {{ last_updated|date:"M d, Y H:i" }}.</small>
+        <small class="text-muted d-block mt-3">The chart moves forward each month and keeps the first forecast shown for each month alongside recorded revenue. Current-month revenue is month to date. Older months show a forecast only when one was saved.</small>
+        <small class="text-muted d-block mt-1">{{ prediction_method }} (average of the last three plus the recent slope). See <a href="{% url 'forecasting' %}">Forecasting</a> for forecasts compared against a previous-value baseline.</small>
     </div>
 </div>
 
@@ -17,7 +18,7 @@
     <div class="col-md-6">
         <div class="card">
             <div class="card-header">
-                <h5>Profit Prediction (Next 6 Months)</h5>
+                <h5>Actual Profit vs Forecast</h5>
             </div>
             <div class="card-body">
                 <canvas id="profitPredictionChart"></canvas>
@@ -27,8 +28,18 @@
     <div class="col-md-6">
         <div class="card">
             <div class="card-header">
+                <h5>Actual Expenses vs Forecast</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="expensePredictionChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
                 <h5>Production Forecast</h5>
-                <small class="text-muted">Eggs per week, by the Monday the week starts. The latest actual week may be unfinished.</small>
+                <small class="text-muted">Egg totals by week starting Monday. The current week's total is week to date.</small>
             </div>
             <div class="card-body">
                 <canvas id="productionForecastChart"></canvas>
@@ -105,6 +116,7 @@
             },
             options: {
                 responsive: true,
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
                     legend: {
                         position: 'top'
@@ -114,58 +126,40 @@
         });
     }
 
-    function initProfitPredictionChart() {
-        const chartData = getAnalyticsChartData();
-        const ctx = document.getElementById('profitPredictionChart').getContext('2d');
-        new Chart(ctx, {
-            type: 'bar',
-            data: {
-                labels: chartData.profit.labels,
-                datasets: [{
-                    label: 'Predicted Profit (PHP)',
-                    data: chartData.profit.values,
-                    backgroundColor: 'rgba(75, 192, 75, 0.6)',
-                    borderColor: 'rgb(75, 192, 75)',
-                    borderWidth: 1
-                }]
-            }
-        });
-    }
-
-    function initProductionForecastChart() {
-        const chartData = getAnalyticsChartData();
-        const ctx = document.getElementById('productionForecastChart').getContext('2d');
+    function initComparisonChart(id, series, metric) {
+        const ctx = document.getElementById(id).getContext('2d');
         new Chart(ctx, {
             type: 'line',
             data: {
-                labels: chartData.production.labels,
+                labels: series.labels,
                 datasets: [
                     {
-                        label: 'Actual Eggs',
-                        data: chartData.production.actual,
+                        label: 'Actual ' + metric,
+                        data: series.actual,
                         borderColor: 'rgb(13, 110, 253)',
                         backgroundColor: 'rgba(13, 110, 253, 0.1)',
-                        tension: 0.1,
-                        fill: true
+                        tension: 0.1
                     },
                     {
-                        label: 'Forecast Eggs',
-                        data: chartData.production.predicted,
+                        label: 'Forecast ' + metric,
+                        data: series.predicted,
                         borderColor: 'rgb(255, 193, 7)',
                         borderDash: [5, 5],
                         backgroundColor: 'rgba(255, 193, 7, 0.1)',
-                        tension: 0.1,
-                        fill: true
+                        tension: 0.1
                     }
                 ]
-            }
+            },
+            options: { interaction: { mode: 'index', intersect: false } }
         });
     }
 
     document.addEventListener('DOMContentLoaded', function() {
         initPredictionChart();
-        initProfitPredictionChart();
-        initProductionForecastChart();
+        const chartData = getAnalyticsChartData();
+        initComparisonChart('profitPredictionChart', chartData.profit, 'Profit (PHP)');
+        initComparisonChart('expensePredictionChart', chartData.expenses, 'Expenses (PHP)');
+        initComparisonChart('productionForecastChart', chartData.production, 'Eggs');
     });
 </script>
 {% endblock %}

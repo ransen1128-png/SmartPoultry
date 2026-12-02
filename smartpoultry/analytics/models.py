@@ -27,3 +27,22 @@ class Prediction(models.Model):
 
     class Meta:
         ordering = ['-forecast_date']
+
+
+class ForecastSnapshot(models.Model):
+    """The first chart forecast shown to an owner for a target period."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    scope = models.CharField(max_length=48)
+    metric = models.CharField(max_length=16)
+    target_period = models.DateField()
+    forecast_amount = models.DecimalField(max_digits=20, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'scope', 'metric', 'target_period'],
+                name='unique_forecast_scope_metric_period',
+            ),
+        ]
