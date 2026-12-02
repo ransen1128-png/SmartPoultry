@@ -15,6 +15,7 @@ from tools.ml_predictions_browser import MLPredictionsBrowserCase
 class MLPredictionsCase126(MLPredictionsBrowserCase):
     def test_case_126_november_revenue_and_following_month_forecasts(self):
         chart = self.plotted_data('predictionChart')
+        self.assertEqual(set(chart['series']), {'Actual Revenue', 'Forecast Revenue'})
         november = chart['labels'].index('Nov 2026')
         actual = chart['series']['Actual Revenue']
         forecast = chart['series']['Forecast Revenue']

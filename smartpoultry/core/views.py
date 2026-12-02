@@ -1008,14 +1008,16 @@ def analytics_view(request):
             for month in revenue_projection.keys() | expense_projection.keys()
         },
     })
-    historical_revenue = [None] * len(chart_months)
+    revenue_forecasts = monthly_forecasts['revenue'].copy()
+    recalculated_revenue = [False] * len(chart_months)
     for index, month in enumerate(chart_months[:6]):
-        if month not in revenue_by_month or monthly_forecasts['revenue'][index] is not None:
+        if month not in revenue_by_month or revenue_forecasts[index] is not None:
             continue
         earlier_months = [add_months(month, offset) for offset in range(-6, 0)]
         earlier_revenue = [revenue_by_month[period] for period in earlier_months if period in revenue_by_month]
         if earlier_revenue:
-            historical_revenue[index] = trend_forecast(earlier_revenue, 1)[0]
+            revenue_forecasts[index] = trend_forecast(earlier_revenue, 1)[0]
+            recalculated_revenue[index] = True
     current_week = today - timedelta(days=today.weekday())
     chart_weeks = [current_week + timedelta(weeks=offset) for offset in range(-6, 6)]
     production_by_week = {
@@ -1085,8 +1087,8 @@ def analytics_view(request):
         'actualVsPredicted': {
             'labels': month_labels,
             'actualRevenue': actual_series(chart_months, revenue_by_month),
-            'predictedRevenue': monthly_forecasts['revenue'],
-            'historicalRevenue': historical_revenue,
+            'predictedRevenue': revenue_forecasts,
+            'recalculatedRevenue': recalculated_revenue,
         },
         'profit': {
             'labels': month_labels,
