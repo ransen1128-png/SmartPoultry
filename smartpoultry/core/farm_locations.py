@@ -20,7 +20,7 @@ from django.views.decorators.http import require_POST, require_safe
 from .models import Branch, Farm
 
 
-SUGGESTION_VERSION = 3
+SUGGESTION_VERSION = 4
 BARANGAY_DATA_URL = 'https://cdn.jsdelivr.net/gh/Tenasia/ph-psgc@2026-Q2/psgc'
 
 
@@ -167,18 +167,32 @@ def barangay_data(path):
     return data
 
 
-def barangay_boundary_point(record):
-    """Find a point inside the saved barangay after validating its public locality."""
+def administrative_areas(result):
+    return {place_words(str(result.get(f'admin{index}') or '')) for index in range(1, 5)}
+
+
+def barangay_boundary_point(record, *, locality_verified=False):
+    """Find a point inside the saved barangay, municipality, and province."""
     city_name = place_words(record.city)
     province_name = place_words(record.province)
     area_codes = set()
+    independent_codes = set()
     for region in barangay_data('index').get('regions', []):
         provinces = [province['code'] for province in region['provinces']
                      if place_words(province['name']) == province_name]
         if provinces:
             area_codes.update(provinces)
-            area_codes.update(city['code'] for city in region['independent']
-                              if place_words(city['name']) == city_name)
+            independent_codes.update(city['code'] for city in region['independent']
+                                     if place_words(city['name']) == city_name)
+    if independent_codes:
+        # Independent cities are grouped by region in PSGC. Verify the geographic province separately.
+        if locality_verified or any(
+            isinstance(result, dict) and result.get('country_code') == 'PH'
+            and place_words(str(result.get('name') or '')) == city_name
+            and province_name in administrative_areas(result)
+            for result in (public_place_results(' '.join(city_name)) or [])
+        ):
+            area_codes.update(independent_codes)
     matches = []
     for area_code in sorted(area_codes):
         if not (isinstance(area_code, str) and len(area_code) == 10 and area_code.isascii() and area_code.isdigit()):
@@ -202,17 +216,16 @@ def public_place_lookup(record):
     if not (barangay and city and province):
         return {'status': 'needs_address_components', 'matches': []}
     results = public_place_results(' '.join(barangay))
-    if results is None:
-        return {'status': 'unavailable', 'matches': []}
     matches = []
-    coarse_match = False
-    for result in results:
+    locality_verified = False
+    for result in results or []:
         if not isinstance(result, dict) or result.get('country_code') != 'PH':
             continue
         name = str(result.get('name') or '')
-        areas = {place_words(str(result.get(f'admin{index}') or '')) for index in range(1, 5)}
+        areas = administrative_areas(result)
         if barangay_name(name) != barangay_name(record.barangay) or province not in areas or city not in areas:
             continue
+        locality_verified = True
         try:
             pin = PinForm({field: Decimal(str(result[field])).quantize(Decimal('.000001'))
                            for field in ('latitude', 'longitude')})
@@ -223,22 +236,23 @@ def public_place_lookup(record):
         # Whole-arcminute points can land in the next barangay even when the name matches.
         arcminutes = [coordinate * 60 for coordinate in pin.cleaned_data.values()]
         if all(abs(value - round(value)) <= Decimal('.0003') for value in arcminutes):
-            coarse_match = True
             continue
         label = ', '.join(dict.fromkeys((name, record.city, record.province, 'Philippines')))
         matches.append({
             **{field: str(value) for field, value in pin.cleaned_data.items()},
             'label': label[:512], 'address_type': 'locality',
         })
-    if not matches and coarse_match:
-        point = barangay_boundary_point(record)
+    if not matches:
+        point = barangay_boundary_point(record, locality_verified=locality_verified)
         if isinstance(point, list) and len(point) == 2:
             pin = PinForm(dict(zip(('latitude', 'longitude'), point)))
             if pin.is_valid():
                 match = {field: str(value) for field, value in pin.cleaned_data.items()}
                 match['label'] = f'{record.barangay}, {record.city}, {record.province}, Philippines'
                 return {'status': 'suggested', 'matches': [match], 'source': 'barangay_boundaries'}
-    return {'status': 'suggested' if matches else 'no_match', 'matches': matches[:5], 'source': 'public_places'}
+    if not matches:
+        return {'status': 'unavailable' if results is None else 'no_match', 'matches': []}
+    return {'status': 'suggested', 'matches': matches[:5], 'source': 'public_places'}
 
 
 def exact_match(record, result):

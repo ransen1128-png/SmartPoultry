@@ -394,6 +394,40 @@ class FarmLocationTests(TestCase):
         self.assertEqual(self.client.get(self.map).context['pins'][0]['longitude'], '123.9608')
 
     @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
+    @patch('core.farm_locations.barangay_data')
+    @patch('core.farm_locations.public_place_results')
+    def test_branch_save_and_retry_can_use_boundaries_without_geonames_results(self, lookup, data):
+        farm = create_farm(self.owner)
+        files = {
+            'index': {'regions': [{'provinces': [{'name': 'Cebu', 'code': '0702200000'}], 'independent': []}]},
+            'areas/0702200000': {'cities': [{'name': 'Argao', 'barangays': [['0702205035', 'Poblacion']]}]},
+            'points/0702200000': {'b': {'0702205035': [9.881342, 123.601403]}},
+        }
+        data.side_effect = files.__getitem__
+        lookup.return_value = []
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.farms, {
+                'branch_name': 'Boundary Branch', 'contact_number': '09123456789',
+                'status': 'active', **FARM_ADDRESS,
+            }, HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 200)
+        branch = farm.branches.get()
+        self.assertEqual(branch.location_suggestions['source'], 'barangay_boundaries')
+        self.assertEqual(self.client.get(self.map).context['pins'][0]['latitude'], '9.881342')
+
+        branch.location_suggestions = {**branch.location_suggestions, 'status': 'no_match', 'matches': []}
+        branch.save(update_fields=['location_suggestions'])
+        lookup.return_value = None
+        response = self.client.post(
+            reverse('update_farm_location', args=['branch', branch.pk]),
+            {'action': 'locate'}, HTTP_ACCEPT='application/json',
+        )
+        entry = response.json()['entry']
+        self.assertEqual(entry['lookup']['source'], 'barangay_boundaries')
+        self.assertEqual(entry['match']['longitude'], '123.601403')
+        self.assertFalse(entry['confirmed'])
+
+    @override_settings(FARM_GEOCODER_URL='', FARM_PUBLIC_PLACE_LOOKUP=True)
     @patch('core.farm_locations.requests.get')
     def test_saved_address_shows_approximate_pin_without_provider_credentials(self, request):
         cache.clear()
