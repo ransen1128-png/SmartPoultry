@@ -117,6 +117,20 @@ class PasswordResetTests(TestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('Old-secret!47'))
 
+    def test_password_fields_precede_requirements_and_similarity_error(self):
+        self.request_reset()
+        page = self.client.get(self.link().path, follow=True)
+        response = self.client.post(page.request['PATH_INFO'], {
+            'new_password1': 'Owner@example.com1', 'new_password2': 'Owner@example.com1',
+        })
+        self.assertContains(response, 'too similar to the email address')
+        html = response.content.decode()
+        positions = [html.index(fragment) for fragment in (
+            'id="id_new_password1"', 'id="id_new_password2"', 'id="resetPasswordRequirements"',
+            'too similar to the email address', 'Update Password', 'Back to Login',
+        )]
+        self.assertEqual(positions, sorted(positions))
+
     def test_disabled_account_receives_no_email(self):
         for field in ('is_active', 'is_active_user'):
             cache.clear()
