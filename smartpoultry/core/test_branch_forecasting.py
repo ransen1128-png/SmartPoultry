@@ -84,8 +84,36 @@ class BranchForecastTests(TestCase):
             with self.subTest(metric=metric):
                 self.assertEqual(rolled['actual' + metric][5], north_value)
                 self.assertEqual(rolled['forecast' + metric][5], north_value)
+                self.assertFalse(rolled['recalculated'][metric][5])
                 self.assertEqual(south['actual' + metric][5], south_value)
-                self.assertIsNone(south['forecast' + metric][5])
+                self.assertEqual(south['forecast' + metric][5], south_value)
+                self.assertTrue(south['recalculated'][metric][5])
+
+    def test_past_month_uses_earlier_branch_records_when_there_is_no_saved_forecast(self):
+        Revenue.objects.filter(user=self.user, date__gt=self.today).delete()
+        month = self.today.replace(day=1)
+        prior_month = add_months(month, -5)
+        flock = Flock.objects.get(branch=self.north, user=self.user)
+        Revenue.objects.create(user=self.user, branch=self.north, revenue_type='eggs',
+                               quantity=1, price_per_unit=1000, date=prior_month)
+        Expense.objects.create(user=self.user, branch=self.north, expense_type='feed',
+                               description='Earlier feed', amount=100, date=prior_month)
+        ProductionRecord.objects.create(user=self.user, branch=self.north, flock=flock,
+                                        product_type='eggs', quantity=10, unit='eggs', date=prior_month)
+        Revenue.objects.filter(user=self.user, branch=self.north, date=self.today).update(total_amount=1600)
+        Expense.objects.filter(user=self.user, branch=self.north, date=self.today).update(amount=200)
+        ProductionRecord.objects.filter(user=self.user, branch=self.north, date=self.today).update(quantity=18)
+        with patch('core.branch_forecasting.timezone.localdate', return_value=add_months(month, 1)):
+            response = self.client.get(reverse('forecasting'), {'branch': self.north.pk})
+        chart = response.context['chart_data']
+        self.assertEqual(chart['labels'][5], month.strftime('%b %Y'))
+        for metric, actual, projected in (
+            ('Revenue', 1600, 1000), ('Expenses', 200, 100), ('Profit', 1400, 900), ('Eggs', 18, 10),
+        ):
+            with self.subTest(metric=metric):
+                self.assertEqual((chart['actual' + metric][5], chart['forecast' + metric][5]), (actual, projected))
+                self.assertTrue(chart['recalculated'][metric][5])
+                self.assertIsNone(chart['forecast' + metric][3])
 
     def test_distribution_cost_and_quantity_follow_receiving_branch(self):
         for feed in self.past_feeds:

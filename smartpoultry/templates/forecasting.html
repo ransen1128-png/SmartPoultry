@@ -39,7 +39,7 @@
 
 <div class="panel-card">
     <div class="panel-title">Revenue Forecast — {{ selected_branch.name|default:'All branches' }}</div>
-    <p class="small text-muted">The charts keep the first forecast shown for each month. Current-month totals are month to date. The summary cards show the latest next-month projections.</p>
+    <p class="small text-muted">The charts keep the first saved forecast for each month. Where a past forecast is missing, the charts recalculate it using earlier records when there is enough history. Current-month totals are month to date. Summary cards show the latest next-month projections.</p>
     <div class="forecast-chart"><canvas id="forecastChart" role="img" aria-label="Actual and forecast revenue by month"></canvas></div>
 </div>
 <div class="panel-card mt-3">
@@ -97,7 +97,15 @@
                     maintainAspectRatio: false,
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
-                        legend: { labels: { font: { size: 14 } } }
+                        legend: { labels: { font: { size: 14 } } },
+                        tooltip: {
+                            callbacks: {
+                                afterLabel(item) {
+                                    return item.datasetIndex === 1 && chartData.recalculated[metric][item.dataIndex]
+                                        ? 'Recalculated from earlier months' : '';
+                                }
+                            }
+                        }
                     },
                     scales: {
                         x: { ticks: { font: { size: 13 }, maxRotation: 0 } },
