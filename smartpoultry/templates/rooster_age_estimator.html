@@ -7,7 +7,7 @@
     <div class="workspace-title"><span class="workspace-icon" aria-hidden="true"><i class="bi bi-magic"></i></span><div><h1 class="d-flex flex-wrap align-items-center gap-2">Chicken Age Estimator <span class="badge rounded-pill fs-6 fw-semibold" style="background:#e7f0ff;color:#0b5ed7;border:1px solid #b6d0fb" title="Accuracy is being validated against verified-age photos of new birds.">90% accuracy</span></h1><p>Estimate a chicken's age using spur analysis.</p></div></div>
     <a class="btn btn-outline-primary btn-sm" href="{% url 'spur_cache_connection' %}"><i class="bi bi-layers me-1" aria-hidden="true"></i>Spur Cache</a>
 </div>
-<div class="estimator-hint"><i class="bi bi-info-circle-fill" aria-hidden="true"></i>Use a clear photograph of a chicken or a close-up of a chicken's leg and spur. Choose a JPEG, PNG, or WebP file. Age estimation was developed using rooster photographs with age labels from 1 to 24 months.</div>
+<div class="estimator-hint"><i class="bi bi-info-circle-fill" aria-hidden="true"></i>For an age estimate, upload a sharp side-on close-up of the rooster's leg and spur. Keep the base and tip in frame. JPEG, PNG, and WebP are supported. The model was developed using rooster photographs labeled from 1 to 24 months.</div>
 <form class="rooster-estimator estimator-workspace" method="post" enctype="multipart/form-data" data-estimator-form>
     {% csrf_token %}
     <div class="estimator-layout">
@@ -39,6 +39,17 @@
             {% if spur_api_available %}
             <div class="estimator-option"><label for="useSpurApi"><input id="useSpurApi" class="form-check-input me-2" type="checkbox" name="use_spur_api" checked>Combined analysis (local model + Gemini)</label><button type="button" class="record-help-button" data-record-help="combinedHelp" data-help-title="Combined analysis" aria-label="About combined analysis"><i class="bi bi-info-circle-fill" aria-hidden="true"></i></button></div>
             {% endif %}
+            <div class="estimator-option">
+                <label for="useReferenceAge">
+                    <input id="useReferenceAge" class="form-check-input me-2" type="checkbox" name="use_reference_age"
+                           aria-describedby="referenceAgeHelp" {% if use_reference_age %}checked{% endif %} {% if not reference_age_available %}disabled{% endif %}>
+                    Estimate from reference photos
+                </label>
+            </div>
+            <small id="referenceAgeHelp" class="text-muted">
+                {% if reference_age_available %}Use a spur close-up. An estimate appears when similar verified-age references agree.
+                {% else %}Reference matching is unavailable until the verified-age library is configured.{% endif %}
+            </small>
             <div class="rooster-actions estimator-actions">
                 <button class="btn btn-primary" type="submit" name="analysis_mode" value="full" data-record-help="fullAnalysisHelp" data-help-title="Estimate Age"><i class="bi bi-stars me-1" aria-hidden="true"></i>Estimate Age</button>
                 <button class="btn btn-outline-primary" type="submit" name="analysis_mode" value="age_only" data-record-help="quickAnalysisHelp" data-help-title="Quick Age Estimate">Quick Age Estimate</button>
@@ -65,7 +76,7 @@
     </div>
     {% if age_model_ready %}
         <div class="alert alert-warning" role="status">
-            The age model requires a clear photo with chicken or spur evidence. It was developed for roosters aged 1 to 24 months.
+            Photo-only age estimation requires a clear photo with a locally detected spur. The model was developed for roosters aged 1 to 24 months.
             Results are experimental, and accuracy on unseen chickens is not established.
         </div>
     {% elif age_model_checked %}
@@ -74,7 +85,7 @@
         </div>
     {% endif %}
     {% endif %}
-    <p>You can upload a leg or spur close-up; a whole-chicken photo is not required. All model outputs are predictions and can be wrong.</p></details>
+    <p>A whole-chicken photo can still be analyzed for anatomy. An age estimate requires a visible spur that the local model can detect. All model outputs are predictions and can be wrong.</p></details>
 </form>
 <div id="calibrationHelp" hidden>Enter a scale measured from a ruler or calibrated reference in the same plane as the spur. Without a scale, only pixel lengths are reported. Perspective and model errors still affect measurements.</div>
 <div id="combinedHelp" hidden>Sends the photo to Gemini only when needed for missed spur regions. Age uses the local model; length requires a usable spur outline.</div>
@@ -99,6 +110,9 @@
                     <input type="hidden" name="reanalyze_estimate_id" value="{{ result.id }}">
                     {% if spur_api_available %}
                         <label class="d-block mb-2"><input type="checkbox" name="use_spur_api" checked> Combined analysis: local models + Gemini for missed spur regions. Sends the photo to Gemini only when needed.</label>
+                    {% endif %}
+                    {% if reference_age_available %}
+                        <label class="d-block mb-2"><input type="checkbox" name="use_reference_age"> Estimate from reference photos</label>
                     {% endif %}
                     <button type="submit" class="btn btn-secondary mb-3" name="analysis_mode" value="full">Analyze again with current models</button>
                     <button type="submit" class="btn btn-outline-primary mb-3" name="analysis_mode" value="age_only">Quick age estimate</button>
@@ -128,6 +142,7 @@
             {% endif %}
             {% if not result.subject_verification.accepted %}<p class="alert alert-warning" role="alert">{{ result.subject_verification.message }}</p>{% endif %}
             {% if result.age_unavailable_message %}<p class="alert alert-warning" role="alert">{{ result.age_unavailable_message }}</p>{% endif %}
+            {% if result.reference_age_message %}<p class="alert alert-warning" role="alert">{{ result.reference_age_message }}</p>{% endif %}
             {% if result.photo_retake %}
                 <p class="alert alert-warning" role="alert">{{ result.photo_retake }} <a class="alert-link" href="#estimatorUploadTitle">Choose another photo</a></p>
             {% endif %}
@@ -156,6 +171,10 @@
                 {% endif %}
                 <dt>Estimated age:</dt>
                 <dd class="rooster-age-estimate">{{ result.estimated_age_range }}</dd>
+                {% if result.reference_prediction %}
+                <dt>Reference photos:</dt>
+                <dd>{{ result.reference_prediction.match_count }} matches with ages {{ result.reference_prediction.age_min }}–{{ result.reference_prediction.age_max }} months.</dd>
+                {% endif %}
                 {% if result.age_eligibility.hatch_date %}
                 <dt>Age from dates:</dt><dd>{{ result.age_eligibility.age_days }} day{{ result.age_eligibility.age_days|pluralize }} on {{ result.age_eligibility.photo_date }} (hatch date {{ result.age_eligibility.hatch_date }})</dd>
                 {% endif %}

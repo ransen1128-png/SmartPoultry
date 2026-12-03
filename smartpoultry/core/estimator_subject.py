@@ -9,6 +9,11 @@ AGE_UNAVAILABLE = (
     'If you know the hatch date, use it to calculate the chick’s age.'
 )
 
+SPUR_DETAIL_REQUIRED = (
+    'Age estimate unavailable. Upload a sharp side-on close-up of the leg and spur, '
+    'with the spur base and tip in frame.'
+)
+
 
 def _month_anniversary(day, months):
     year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
@@ -65,3 +70,11 @@ def verify_subject(detection, anatomy):
     return {'accepted': False, 'source': 'none', 'message':
         'No age estimate: a chicken or chicken spur could not be verified. Upload a clear chicken or spur photo. '
         'If detection is unavailable, try again later.'}
+
+
+def has_local_spur_evidence(anatomy):
+    local_anatomy = {
+        **anatomy,
+        'spurs': [region for region in anatomy.get('spurs', []) if region.get('source') != 'gemini_api'],
+    }
+    return verify_subject({}, local_anatomy)['accepted']

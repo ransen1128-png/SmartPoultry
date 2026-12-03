@@ -66,3 +66,23 @@ cd smartpoultry
 ..\.venv\Scripts\python.exe manage.py test core.tests.RoosterAgeEstimatorTests core.test_chicken_detection --noinput
 ..\.venv\Scripts\python.exe manage.py check
 ```
+
+## Chicken age reference matching on Render
+
+Prepare a reviewed CSV using the columns in
+[`manifest_template.csv`](../reports/unseen_evaluation/manifest_template.csv)
+plus `source_group` (farm or source ID) and `photo_view` (`spur_closeup` for the
+online mode). Include one verified photo per bird and document its age at capture.
+
+Run `python tools/evaluate_age_reference_matching.py --help`. Use `--references`
+with the reviewed CSV and `--test` with a fresh CSV from different farms. Choose
+the similarity and age-spread thresholds using separate development data. Use
+`--build-index` in place of `--test` to export the deployment JSON. The export
+contains feature vectors and source metadata.
+
+Make the JSON available to the Render web process and set
+`SMARTPOULTRY_AGE_REFERENCE_INDEX` to its path. For an index stored as
+`ml_models/age_reference_index.json` and a web process started in
+`smartpoultry`, the value is `../ml_models/age_reference_index.json`.
+The library needs three verified spur close-ups from at least two sources
+and must match the deployed ONNX model and preprocessing files.

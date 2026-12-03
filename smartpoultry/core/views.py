@@ -33,7 +33,9 @@ from .account_rules import may_manage_account
 from .input_rules import EARLIEST_RECORD, is_record_id
 from .contact_validation import PHONE_ERROR, valid_contact_phone
 from .email_verification import EMAIL_DELIVERY_ERRORS, request_email_change
-from .estimator_subject import AGE_UNAVAILABLE, assess_age_range, verify_subject
+from .estimator_subject import (
+    AGE_UNAVAILABLE, SPUR_DETAIL_REQUIRED, assess_age_range, has_local_spur_evidence, verify_subject,
+)
 from .models import Feedback, RoosterAgeEstimate, Farm, Branch
 from .age_inference import bound_estimator_requests
 
@@ -1197,12 +1199,15 @@ def _present_rooster_estimate(record, number=1):
     if age_eligibility['status'] != 'supported' and (anatomy['spurs'] or anatomy['masks']):
         assessment['spur_detection_status'] = assessment['spur_detection_status'].replace('Spur detected', 'Spur candidate')
         assessment['spur_visibility'] = 'The model marked a candidate region. Its identity is unverified.'
+    reference_prediction = prediction and prediction.get('method') == 'reference_matching'
     evaluation = (
         f"Historical checkpoint MAE: {prediction['test_mae_months']:.2f} months. "
         'Duplicate leakage was found; this is not independent validation or per-image confidence.'
-        if prediction else 'No saved age-model evaluation is available.'
+        if prediction and not reference_prediction else 'No saved age-model evaluation is available.'
     )
-    if prediction and prediction.get('model_variant') == 'finetuned':
+    if reference_prediction:
+        evaluation = 'Experimental reference matching. Independent accuracy has not been established.'
+    elif prediction and prediction.get('model_variant') == 'finetuned':
         metrics = prediction.get('comparison_metrics') or {}
         evaluation = (
             f"Fine-tuned ResNet-18: validation MAE {metrics.get('validation_mae_months', 0):.2f} months; "
@@ -1236,7 +1241,10 @@ def _present_rooster_estimate(record, number=1):
         'age_generated': bool(prediction),
         'age_unavailable_message': AGE_UNAVAILABLE if age_eligibility['status'] != 'supported' else '',
         'subject_verification': subject_check,
-        'tested_age_range': tested_age_range(prediction) if prediction else 'Not available without an age estimate.',
+        'tested_age_range': (tested_age_range(prediction) if prediction and not reference_prediction
+                             else 'No calibrated age range is available.'),
+        'reference_prediction': prediction if reference_prediction else None,
+        'reference_age_message': analysis.get('reference_age_message', ''),
         'spur_observations': (AGE_UNAVAILABLE if blocked_age else subject_check['message']) if suppress_legacy_age else (
             record.spur_observations.replace(old_body_label, body_label) if subject_check['accepted'] else subject_check['message']
         ),
@@ -1277,6 +1285,9 @@ def rooster_age_estimator_view(request):
     from core.age_model_registry import candidate_entry
     candidate_available = candidate_entry() is not None
     selected_age_model = 'finetuned' if candidate_available else 'original'
+    from core.age_reference_matching import UNAVAILABLE, configured_index, predict_reference_age
+    reference_index = configured_index()
+    use_reference_age = request.method == 'POST' and request.POST.get('use_reference_age') == 'on'
     from core.vision_api import is_configured
     spur_api_available = is_configured()
     from .models import SpurCacheConnection,SpurPredictionCache
@@ -1345,7 +1356,7 @@ def rooster_age_estimator_view(request):
                 age_model_checked = True
                 try:
                     from core.age_inference import model_is_ready, predict_rooster_age
-                    age_model_ready = model_is_ready(selected_age_model)
+                    age_model_ready = reference_index is not None if use_reference_age else model_is_ready(selected_age_model)
                 except (ImportError, OSError, RuntimeError):
                     logger.exception('Age-estimation runtime could not be loaded')
                     messages.error(request, 'Age estimation is temporarily unavailable on this server. No age prediction will be generated until the model is available.')
@@ -1355,13 +1366,15 @@ def rooster_age_estimator_view(request):
             photo_analysis = analyze_rooster_photo(photo)
             prediction = None
             original_prediction = None
+            reference_age_message = UNAVAILABLE if use_reference_age and reference_index is None else ''
             from core.detection_refinement import refine_chicken, refine_anatomy
             detection = refine_chicken(photo, detect_chicken(photo), detect_chicken)
             anatomy = {'status':'not_run','legs':[],'spurs':[],'masks':[],'measurements':[],
                        'message':'Spur outlines and length measurements skipped in quick age mode.'}
             if age_eligibility['status'] == 'younger':
                 anatomy['message'] = 'Spur analysis was skipped for a chick under one month old.'
-            elif not quick_mode or not verify_subject(detection, anatomy)['accepted']:
+            elif (not quick_mode or age_eligibility.get('source') == 'photo'
+                  or not verify_subject(detection, anatomy)['accepted']):
                 anatomy = analyze_poultry(photo, calibration, detection_only=True) if quick_mode else analyze_poultry(photo, calibration)
                 anatomy = constrain_legs_to_body(detection, anatomy)
                 anatomy = refine_anatomy(photo, detection, anatomy, analyze_poultry, calibration, detection_only=quick_mode)
@@ -1371,9 +1384,16 @@ def rooster_age_estimator_view(request):
                     anatomy = assist_missed_spurs(photo, anatomy, calibration,user=request.user)
             subject_check = verify_subject(detection, anatomy)
             assessment = summarize_anatomy(anatomy)
+            needs_spur_detail = (
+                (use_reference_age or age_eligibility.get('source') == 'photo')
+                and subject_check['accepted']
+                and not has_local_spur_evidence(anatomy)
+            )
             photo_retake = ''
             if photo_analysis.get('retake_required'):
                 photo_retake = 'This photo is too blurry or lacks detail for age estimation. Retake it in good light and focus on the leg and spur.'
+            elif needs_spur_detail:
+                photo_retake = SPUR_DETAIL_REQUIRED
             elif (subject_check['accepted'] and anatomy['status'] == 'completed'
                   and assessment['spur_visibility_value'] != 'clear'):
                 photo_retake = 'The full spur could not be seen clearly. For a better view, retake the photo from the side with the spur base and tip in frame.'
@@ -1381,10 +1401,12 @@ def rooster_age_estimator_view(request):
             # Readability alone cannot establish that the photo depicts poultry.
             if (age_eligibility['status'] == 'supported' and subject_check['accepted']
                     and age_model_ready and photo_analysis['quality'] in {'good', 'limited'}
-                    and not photo_analysis.get('retake_required')):
+                    and not photo_analysis.get('retake_required') and not needs_spur_detail):
                 try:
                     photo.seek(0)
-                    if selected_age_model == 'finetuned':
+                    if use_reference_age:
+                        prediction, reference_age_message = predict_reference_age(photo, reference_index)
+                    elif selected_age_model == 'finetuned':
                         prediction = predict_rooster_age(photo, model_variant='finetuned')
                     else:
                         prediction = predict_rooster_age(photo)
@@ -1421,6 +1443,11 @@ def rooster_age_estimator_view(request):
                     'training images may affect this prediction. Dataset inspection found exact-duplicate '
                     'leakage in the historical split; performance on independent chickens is not established.'
                 )
+                if use_reference_age:
+                    evidence = 'The estimated age is the median age of three similar verified-age spur reference photos.'
+                    reasoning = 'The model compared visual features of the upload and the reference photos.'
+                    confidence = 'Uncalibrated reference estimate'
+                    limitations = 'Reference matching is experimental and its accuracy on unseen birds is not established.'
                 if photo_analysis['quality'] == 'limited':
                     limitations = f"Image quality warning: {photo_analysis['summary']} {limitations}"
 
@@ -1459,6 +1486,14 @@ def rooster_age_estimator_view(request):
                     evidence = subject_check['message']
                     reasoning = 'The age model was not run because subject verification did not pass.'
                     limitations = 'A leg candidate alone, weak detection or an unavailable detector does not authorize age estimation.'
+                elif needs_spur_detail:
+                    evidence = SPUR_DETAIL_REQUIRED
+                    reasoning = 'The age model was skipped because the local spur detector could not verify the spur region.'
+                    limitations = 'Body detection and API-only spur candidates do not provide sufficient evidence for a photo-only age estimate.'
+                elif reference_age_message:
+                    evidence = reference_age_message
+                    reasoning = 'Reference matching did not return an estimate.'
+                    limitations = 'Reference matching requires enough similar verified-age spur photos with consistent ages.'
                 elif not age_model_ready:
                     evidence = 'The existing age model could not be loaded.'
                     reasoning = 'No age prediction was made.'
@@ -1502,6 +1537,7 @@ def rooster_age_estimator_view(request):
                     'input_mode': 'experimental_image_estimate',
                     'image_quality': photo_analysis,
                     'photo_retake': photo_retake,
+                    'reference_age_message': reference_age_message,
                     'chicken_detection': detection,
                     'anatomy': anatomy,
                     'api_spur_assistance': anatomy.get('api_spur_assistance'),
@@ -1566,7 +1602,8 @@ def rooster_age_estimator_view(request):
         saved.age_generated = checked['accepted'] and age_status == 'supported' and bool(data.get('age_prediction'))
         age_blocked = age_status in {'younger', 'older'} or (checked['accepted'] and age_status != 'supported')
         saved.display_age = saved.estimated_age_range if saved.age_generated else ('Age estimate unavailable' if age_blocked else 'Insufficient evidence')
-        saved.display_observations = AGE_UNAVAILABLE if age_blocked else checked['message']
+        saved.display_observations = (AGE_UNAVAILABLE if age_blocked else
+                                      (data.get('photo_retake') or data.get('reference_age_message') or checked['message']))
         anatomy = data.get('anatomy') or {}
         saved.leg_detected = anatomy.get('status') == 'completed' and bool(anatomy.get('legs'))
         saved.spur_detected = anatomy.get('status') == 'completed' and bool(anatomy.get('spurs'))
@@ -1588,6 +1625,8 @@ def rooster_age_estimator_view(request):
         'models_checked': request.method == 'POST',
         'candidate_available': candidate_available,
         'selected_age_model': selected_age_model,
+        'reference_age_available': reference_index is not None,
+        'use_reference_age': use_reference_age,
         'spur_api_available': spur_api_available,
         'viewing_saved': bool(request.method == 'GET' and selected_estimate),
         'max_photos': settings.ROOSTER_ESTIMATOR_MAX_PHOTOS,

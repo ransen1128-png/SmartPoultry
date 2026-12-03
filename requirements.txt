@@ -19,6 +19,7 @@ torchvision==0.29.1+cpu; sys_platform == "win32"
 torch==2.14.1; sys_platform == "darwin"
 torchvision==0.29.1; sys_platform == "darwin"
 onnxruntime==1.23.2
+onnx==1.19.1
 opencv-python-headless==4.11.0.86; sys_platform == "linux"
 pandas==2.0.3
 numpy==1.24.3

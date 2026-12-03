@@ -130,6 +130,29 @@ class EstimatorSubjectTests(TestCase):
         self.assertNotContains(response, 'Upload one photo at a time')
         self.assertEqual(RoosterAgeEstimate.objects.count(), 2)
 
+    def test_photo_only_age_requires_local_spur_evidence_even_when_body_is_detected(self):
+        api_spur = {'xyxy': [40, 40, 90, 60], 'source': 'gemini_api'}
+        cases = (
+            self.anatomy(legs=[{'xyxy': [10, 10, 40, 80], 'score': .99}]),
+            self.anatomy(spurs=[api_spur], api_spur_assistance={'status': 'completed'}),
+        )
+        for mode in ('full', 'age_only'):
+            for anatomy in cases:
+                with self.subTest(mode=mode, api_only=bool(anatomy['spurs'])), \
+                     patch('core.chicken_detection.detect_chicken', return_value=self.detection('detected')), \
+                     patch('core.poultry_vision.analyze_poultry', return_value=anatomy), \
+                     patch('core.age_inference.predict_rooster_age') as predict:
+                    response = self.client.post('/rooster-age-estimator/', {
+                        'analysis_mode': mode, 'photos': [self.photo()],
+                    })
+                predict.assert_not_called()
+                saved = RoosterAgeEstimate.objects.latest('pk')
+                self.assertTrue(saved.analysis['subject_verification']['accepted'])
+                self.assertIsNone(saved.analysis['age_prediction'])
+                self.assertContains(response, 'Upload a sharp side-on close-up')
+                detail = self.client.get('/rooster-age-estimator/', {'estimate': saved.pk})
+                self.assertContains(detail, 'Upload a sharp side-on close-up')
+
     def test_legacy_positive_detection_does_not_display_an_unverified_age(self):
         row = RoosterAgeEstimate.objects.create(
             user=self.user, photo=self.photo(), photo_name='chick.png',
@@ -143,6 +166,34 @@ class EstimatorSubjectTests(TestCase):
         self.assertContains(response, 'Age estimate unavailable')
         row.refresh_from_db()
         self.assertEqual(row.analysis['age_prediction']['age_months'], 7.2)
+
+    def test_reference_matching_never_falls_back_to_the_age_regressor(self):
+        anatomy = self.anatomy(spurs=[{'xyxy': [40, 40, 90, 60], 'score': .95}])
+        photo_fields = {'analysis_mode': 'age_only', 'use_reference_age': 'on'}
+        with patch('core.chicken_detection.detect_chicken', return_value=self.detection('detected')), \
+             patch('core.poultry_vision.analyze_poultry', return_value=anatomy), \
+             patch('core.age_inference.predict_rooster_age') as regressor:
+            with patch('core.age_reference_matching.configured_index', return_value=None):
+                response = self.client.post('/rooster-age-estimator/', {**photo_fields, 'photos': [self.photo()]})
+            self.assertContains(response, 'a compatible verified-age library has not been configured')
+            self.assertIsNone(RoosterAgeEstimate.objects.latest('pk').analysis['age_prediction'])
+
+            outcomes = [
+                (None, 'Matched ages disagree.'),
+                ({'age_months': 3.5, 'method': 'reference_matching', 'match_count': 3,
+                  'age_min': 3.0, 'age_max': 4.0}, ''),
+            ]
+            with patch('core.age_reference_matching.configured_index', return_value=object()), \
+                 patch('core.age_reference_matching.predict_reference_age', side_effect=outcomes) as match:
+                response = self.client.post('/rooster-age-estimator/', {**photo_fields, 'photos': [self.photo()]})
+                self.assertContains(response, 'Matched ages disagree.')
+                self.assertIsNone(RoosterAgeEstimate.objects.latest('pk').analysis['age_prediction'])
+                response = self.client.post('/rooster-age-estimator/', {**photo_fields, 'photos': [self.photo()]})
+                self.assertContains(response, 'Experimental estimate: 3.5 months')
+                saved = self.client.get('/rooster-age-estimator/', {'estimate': RoosterAgeEstimate.objects.latest('pk').pk})
+                self.assertContains(saved, '3 matches with ages')
+                self.assertEqual(match.call_count, 2)
+            regressor.assert_not_called()
 
     def test_age_dates_use_calendar_months_and_reject_invalid_order(self):
         from datetime import date
