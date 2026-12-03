@@ -1,4 +1,12 @@
 .workspace-title{display:flex;align-items:center;gap:14px;min-width:0}
+.forecast-chart {
+    position: relative;
+    height: clamp(17rem, 27vw, 23rem);
+    min-width: 0;
+}
+.panel-card .forecast-chart canvas {
+    height: 100% !important;
+}
 .workspace-icon{display:grid;place-items:center;flex:0 0 50px;height:50px;border-radius:10px;background:#e6efff;color:#075ef1;font-size:1.7rem}
 .estimator-heading { align-items: center; }
 .estimator-heading .workspace-icon { flex-basis: 54px; height: 54px; }

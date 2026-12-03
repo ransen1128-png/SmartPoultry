@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/record_pages.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/analysis_workspaces.css' %}?v=20261125b">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/record_pages.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/analysis_workspaces.css' %}?v=20261203-forecast">{% endblock %}
 
 {% block content %}
 <div class="page-heading">
@@ -40,19 +40,19 @@
 <div class="panel-card">
     <div class="panel-title">Revenue Forecast — {{ selected_branch.name|default:'All branches' }}</div>
     <p class="small text-muted">The charts keep the first forecast shown for each month. Current-month totals are month to date. The summary cards show the latest next-month projections.</p>
-    <canvas id="forecastChart"></canvas>
+    <div class="forecast-chart"><canvas id="forecastChart" role="img" aria-label="Actual and forecast revenue by month"></canvas></div>
 </div>
 <div class="panel-card mt-3">
     <div class="panel-title">Expenses Forecast — {{ selected_branch.name|default:'All branches' }}</div>
-    <canvas id="expenseForecastChart"></canvas>
+    <div class="forecast-chart"><canvas id="expenseForecastChart" role="img" aria-label="Actual and forecast expenses by month"></canvas></div>
 </div>
 <div class="panel-card mt-3">
     <div class="panel-title">Profit Forecast — {{ selected_branch.name|default:'All branches' }}</div>
-    <canvas id="profitForecastChart"></canvas>
+    <div class="forecast-chart"><canvas id="profitForecastChart" role="img" aria-label="Actual and forecast profit by month"></canvas></div>
 </div>
 <div class="panel-card mt-3">
     <div class="panel-title">Egg Production Forecast — {{ selected_branch.name|default:'All branches' }}</div>
-    <canvas id="eggForecastChart"></canvas>
+    <div class="forecast-chart"><canvas id="eggForecastChart" role="img" aria-label="Actual and forecast egg production by month"></canvas></div>
 </div>
 {% endblock %}
 
@@ -94,7 +94,15 @@
                 },
                 options: {
                     responsive: true,
-                    interaction: { mode: 'index', intersect: false }
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { labels: { font: { size: 14 } } }
+                    },
+                    scales: {
+                        x: { ticks: { font: { size: 13 }, maxRotation: 0 } },
+                        y: { ticks: { font: { size: 13 } } }
+                    }
                 }
             });
         }
