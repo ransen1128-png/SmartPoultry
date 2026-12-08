@@ -86,3 +86,24 @@ Make the JSON available to the Render web process and set
 `smartpoultry`, the value is `../ml_models/age_reference_index.json`.
 The library needs three verified spur close-ups from at least two sources
 and must match the deployed ONNX model and preprocessing files.
+
+## Downloading open-licensed age photos
+
+`download_age_photos.py` downloads the photos listed in a
+`chicken_age_photos.csv` made by the photo-search prompt. Each photo is saved
+unchanged in `reports/age_photo_collection/` with `manifest.csv` and
+`ATTRIBUTION.md`. Wikimedia Commons files are looked up through the Commons
+API, so the file, author and license come from Commons, and links to files that
+do not exist are reported. Photos from other sites keep the CSV's license and
+are flagged for a manual check. Copies of training-corpus images and of
+`reports/unseen_evaluation/rooster_reference_photos/` are skipped.
+
+```
+.venv\Scripts\python.exe tools/download_age_photos.py path\to\chicken_age_photos.csv --dry-run
+.venv\Scripts\python.exe tools/download_age_photos.py path\to\chicken_age_photos.csv
+.venv\Scripts\python.exe -m unittest discover -s tools -p test_download_age_photos.py -v
+```
+
+Re-running reuses photos already downloaded. Stated ages come from captions,
+not hatch records, so the downloaded photos do not join training, evaluation
+or the verified-age reference library without review.
