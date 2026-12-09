@@ -53,7 +53,7 @@ def owned(request):
 def health_records(request):
     rows = owned(request).exclude(flock__status='inactive').exclude(flock__branch__status='inactive')
     rows = rows.select_related('flock__branch', 'existing_expense').order_by('-date', '-pk')
-    return render(request, 'health_records.html', {'page': Paginator(rows, 50).get_page(request.GET.get('page'))})
+    return render(request, 'health_records.html', {'page': Paginator(rows, 10).get_page(request.GET.get('page'))})
 
 
 def edit(request, record, title, submit_label):

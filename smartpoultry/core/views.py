@@ -1582,7 +1582,7 @@ def rooster_age_estimator_view(request):
         selected_age_model = (record.analysis or {}).get('age_model', 'original')
 
     saved_estimates = Paginator(
-        RoosterAgeEstimate.objects.filter(user=request.user).exclude(photo='').order_by('-created_at', '-pk'), 20,
+        RoosterAgeEstimate.objects.filter(user=request.user).exclude(photo='').order_by('-created_at', '-pk'), 10,
     ).get_page(request.GET.get('page'))
     if saved_estimates:
         storage = saved_estimates[0].photo.storage
@@ -1718,7 +1718,7 @@ def production_records_view(request):
     if sort not in orderings:
         sort = 'newest'
     available = batches.filter(_available__gt=0)
-    records = Paginator(available.order_by(*orderings[sort]), 50).get_page(request.GET.get('page'))
+    records = Paginator(available.order_by(*orderings[sort]), 10).get_page(request.GET.get('page'))
     totals = available.order_by().values('product_type', 'unit').annotate(
         produced=Sum('quantity'), sold=Sum('_sold_quantity'), available=Sum('_available'),
     ).order_by('product_type', 'unit')
@@ -1818,7 +1818,7 @@ def mortality_records_view(request):
     records = MortalityRecord.objects.select_related('flock', 'branch').filter(user=request.user).exclude(
         flock__status='inactive').exclude(branch__status='inactive').exclude(flock__branch__status='inactive').order_by(
         'branch__name', '-date', '-created_at', '-pk')
-    records = Paginator(records, 50).get_page(request.GET.get('page'))
+    records = Paginator(records, 10).get_page(request.GET.get('page'))
     return render(request, 'mortality_records.html', {'records': records})
 
 
@@ -2024,5 +2024,5 @@ def notifications_page(request):
     from notifications.models import Notification
     ensure_month_end_forecast_notification(request.user)
     notifications = Notification.objects.filter(user=request.user).order_by('-created_at', '-pk')
-    page = Paginator(notifications, 50).get_page(request.GET.get('page'))
+    page = Paginator(notifications, 10).get_page(request.GET.get('page'))
     return render(request, 'notifications_page.html', {'notifications': page})

@@ -1,5 +1,5 @@
 function createRecordPager(id, renderRows) {
-    const pageSize = 50;
+    const pageSize = 10;
     const nav = document.getElementById(id);
     const previous = nav.querySelector('[data-previous-page]');
     const next = nav.querySelector('[data-next-page]');

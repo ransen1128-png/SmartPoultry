@@ -223,7 +223,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/record_pager.js' %}?v=2"></script>
+<script src="{% static 'js/record_pager.js' %}?v=3"></script>
 <script>paginateTableRows("dashboardBranchRows");</script>
 {{ chart_data|json_script:"dashboard-chart-data" }}
 <script>

@@ -83,12 +83,12 @@ class DatabaseStorageTests(TestCase):
     def test_saved_estimates_after_the_first_page_are_accessible(self):
         user = get_user_model().objects.create_user('paged-photo-owner')
         RoosterAgeEstimate.objects.bulk_create([
-            RoosterAgeEstimate(user=user, photo=f'rooster_age_estimates/{number}.png') for number in range(21)
+            RoosterAgeEstimate(user=user, photo=f'rooster_age_estimates/{number}.png') for number in range(11)
         ])
         self.client.force_login(user)
         first = self.client.get(reverse('rooster_age_estimator'))
         self.assertContains(first, 'Older estimates')
-        self.assertEqual(len(first.context['saved_estimates']), 20)
+        self.assertEqual(len(first.context['saved_estimates']), 10)
         second = self.client.get(reverse('rooster_age_estimator'), {'page': 2})
         self.assertEqual(len(second.context['saved_estimates']), 1)
 

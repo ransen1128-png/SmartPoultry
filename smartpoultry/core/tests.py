@@ -489,7 +489,7 @@ class MortalityProductionDisplayTests(TestCase):
         ProductionRecord.objects.bulk_create([
             ProductionRecord(user=owner, flock=flock, product_type='eggs', quantity=10, unit='eggs',
                              date=date(2026, 10, 1) - timedelta(days=index))
-            for index in range(51)
+            for index in range(11)
         ])
         self.client.force_login(owner)
         url = reverse('production_records')
@@ -497,12 +497,12 @@ class MortalityProductionDisplayTests(TestCase):
         first = self.client.get(url, filters)
         second = self.client.get(url, {**filters, 'page': 2})
         self.assertContains(first, 'q=01&amp;branch=unassigned&amp;product=eggs&amp;sort=oldest&amp;page=2')
-        self.assertEqual(first.context['records'][0].date, date(2026, 8, 12))
+        self.assertEqual(first.context['records'][0].date, date(2026, 9, 21))
         self.assertEqual(list(first.context['totals']), list(second.context['totals']))
-        self.assertEqual(first.context['totals'][0]['available'], 510)
+        self.assertEqual(first.context['totals'][0]['available'], 110)
         self.assertContains(first, 'Next page')
         self.assertContains(second, 'Previous page')
-        self.assertEqual((len(first.context['records']), len(second.context['records'])), (50, 1))
+        self.assertEqual((len(first.context['records']), len(second.context['records'])), (10, 1))
         self.assertNotIn(second.context['records'][0], first.context['records'])
 
     def test_mortality_records_after_the_first_page_are_accessible(self):
@@ -510,13 +510,13 @@ class MortalityProductionDisplayTests(TestCase):
         flock = Flock.objects.create(user=owner, flock_id='01', breed='layers', quantity=100)
         MortalityRecord.objects.bulk_create([
             MortalityRecord(user=owner, flock=flock, quantity=1, date=date(2026, 10, 1))
-            for _ in range(51)
+            for _ in range(11)
         ])
         self.client.force_login(owner)
         first = self.client.get(reverse('mortality_records'))
         second = self.client.get(reverse('mortality_records'), {'page': 2})
         self.assertContains(first, 'Next page')
-        self.assertEqual((len(first.context['records']), len(second.context['records'])), (50, 1))
+        self.assertEqual((len(first.context['records']), len(second.context['records'])), (10, 1))
 
     def test_mortality_rejects_overcount_and_pre_purchase_date(self):
         owner = get_user_model().objects.create_user('mortality-validation')

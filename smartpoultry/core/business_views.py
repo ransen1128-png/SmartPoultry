@@ -49,7 +49,7 @@ def activity_history(request):
     )
     kind=request.GET.get('type','')
     if kind:rows=rows.filter(object_type=kind)
-    page=Paginator(rows,50).get_page(request.GET.get('page'))
+    page=Paginator(rows, 10).get_page(request.GET.get('page'))
     for event in page:
         keys=set(event.before)|set(event.after)
         event.changes=[{'field':key,'before':event.before.get(key),'after':event.after.get(key)} for key in sorted(keys) if event.before.get(key)!=event.after.get(key)]
