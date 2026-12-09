@@ -94,13 +94,11 @@
         </table>
     </div>
 </div>
-{% if records.has_other_pages %}
 <nav class="d-flex justify-content-center align-items-center gap-2 mt-3" aria-label="Production record pages">
-    {% if records.has_previous %}<a class="btn btn-sm btn-outline-primary" rel="prev" href="?{% if query_params %}{{ query_params }}&amp;{% endif %}page={{ records.previous_page_number }}">Previous page</a>{% endif %}
+    {% if records.has_previous %}<a class="btn btn-sm btn-outline-primary" rel="prev" href="?{% if query_params %}{{ query_params }}&amp;{% endif %}page={{ records.previous_page_number }}">Previous page</a>{% else %}<button class="btn btn-sm btn-outline-primary" type="button" disabled>Previous page</button>{% endif %}
     <span>Page {{ records.number }} of {{ records.paginator.num_pages }}</span>
-    {% if records.has_next %}<a class="btn btn-sm btn-outline-primary" rel="next" href="?{% if query_params %}{{ query_params }}&amp;{% endif %}page={{ records.next_page_number }}">Next page</a>{% endif %}
+    {% if records.has_next %}<a class="btn btn-sm btn-outline-primary" rel="next" href="?{% if query_params %}{{ query_params }}&amp;{% endif %}page={{ records.next_page_number }}">Next page</a>{% else %}<button class="btn btn-sm btn-outline-primary" type="button" disabled>Next page</button>{% endif %}
 </nav>
-{% endif %}
 {% if totals %}
 <div class="panel-card mt-3">
     <h2 class="h6">Totals across all matching available batches</h2>

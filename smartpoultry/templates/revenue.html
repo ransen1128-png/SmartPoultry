@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block content %}
 <h1 class="mb-4">Revenue Tracking</h1>
@@ -56,6 +57,7 @@
             <tbody id="revenueBody">
             </tbody>
         </table></div>
+        {% include "record_pager.html" with pager_id="revenuePager" pager_label="Revenue record pages" only %}
     </div>
 </div>
 
@@ -122,6 +124,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/record_pager.js' %}"></script>
 <script>
     async function loadLegacySales() {
         const container=document.getElementById('legacySales');
@@ -258,15 +261,36 @@
         return records;
     }
 
+    const setRevenueRecords = createRecordPager('revenuePager', renderRevenueRows);
+
+    function renderRevenueRows(records) {
+        const tbody = document.getElementById('revenueBody');
+        tbody.replaceChildren();
+        let currentBranch = null;
+        records.forEach(revenue => {
+            const branchName = revenue.branch_name || 'Unassigned';
+            if (currentBranch !== branchName) {
+                currentBranch = branchName;
+                const header = document.createElement('tr');
+                header.className = 'table-light';
+                const cell=header.insertCell();cell.colSpan=10;cell.className='fw-bold';cell.textContent=branchName;
+                tbody.appendChild(header);
+            }
+
+            const row = document.createElement('tr');
+            const buyer=[revenue.buyer_name || 'Not recorded',revenue.buyer_contact,revenue.buyer_address].filter(Boolean).join('\n');
+            const product=(revenue.revenue_type_display || (revenue.revenue_type==='birds'?'Chicken':revenue.revenue_type))+(revenue.revenue_type==='eggs'?' — '+(revenue.egg_size_label || 'size not recorded'):'');
+            [branchName,new Date(revenue.date).toLocaleDateString(),product,buyer,revenue.order_number || 'Not recorded',revenue.transaction_number || 'Not recorded',revenue.quantity,'₱'+Number(revenue.price_per_unit).toFixed(2),'₱'+Number(revenue.total_amount).toFixed(2)].forEach(value=>{const cell=row.insertCell();cell.textContent=value;cell.style.whiteSpace='pre-line';cell.style.overflowWrap='anywhere';});
+            const receipt=document.createElement('a');receipt.className='btn btn-sm btn-outline-primary';receipt.textContent='View receipt';receipt.href='/revenue/'+revenue.id+'/receipt/';row.insertCell().append(receipt);
+            tbody.appendChild(row);
+        });
+    }
+
     function loadRevenue() {
         const error = document.getElementById('revenueLoadError');
         error.textContent = '';
         return fetchAllRevenue()
             .then(results => {
-                const tbody = document.getElementById('revenueBody');
-                tbody.innerHTML = '';
-                let total = 0;
-                
                 const records = results.sort((a, b) => {
                     const branchA = (a.branch_name || 'Unassigned').toLowerCase();
                     const branchB = (b.branch_name || 'Unassigned').toLowerCase();
@@ -274,26 +298,8 @@
                     return new Date(b.date) - new Date(a.date);
                 });
 
-                let currentBranch = null;
-                records.forEach(revenue => {
-                    const branchName = revenue.branch_name || 'Unassigned';
-                    if (currentBranch !== branchName) {
-                        currentBranch = branchName;
-                        const header = document.createElement('tr');
-                        header.className = 'table-light';
-                        const cell=header.insertCell();cell.colSpan=10;cell.className='fw-bold';cell.textContent=branchName;
-                        tbody.appendChild(header);
-                    }
-
-                    const row = document.createElement('tr');
-                    const buyer=[revenue.buyer_name || 'Not recorded',revenue.buyer_contact,revenue.buyer_address].filter(Boolean).join('\n');
-                    const product=(revenue.revenue_type_display || (revenue.revenue_type==='birds'?'Chicken':revenue.revenue_type))+(revenue.revenue_type==='eggs'?' — '+(revenue.egg_size_label || 'size not recorded'):'');
-                    [branchName,new Date(revenue.date).toLocaleDateString(),product,buyer,revenue.order_number || 'Not recorded',revenue.transaction_number || 'Not recorded',revenue.quantity,'₱'+Number(revenue.price_per_unit).toFixed(2),'₱'+Number(revenue.total_amount).toFixed(2)].forEach(value=>{const cell=row.insertCell();cell.textContent=value;cell.style.whiteSpace='pre-line';cell.style.overflowWrap='anywhere';});
-                    const receipt=document.createElement('a');receipt.className='btn btn-sm btn-outline-primary';receipt.textContent='View receipt';receipt.href='/revenue/'+revenue.id+'/receipt/';row.insertCell().append(receipt);
-                    tbody.appendChild(row);
-                    total += parseFloat(revenue.total_amount);
-                });
-                
+                setRevenueRecords(records);
+                const total = results.reduce((sum, revenue) => sum + Number(revenue.total_amount), 0);
                 document.getElementById('totalRevenue').textContent = '₱' + total.toFixed(2);
                 document.getElementById('avgRevenue').textContent = '₱' + (results.length > 0 ? (total / results.length).toFixed(2) : 0);
             })

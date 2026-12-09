@@ -34,12 +34,13 @@
             <tbody id="expensesBody">
             </tbody>
         </table></div>
+        {% include "record_pager.html" with pager_id="expensesPager" pager_label="Expense record pages" only %}
     </div>
 </div>
 
 <section class="card mt-4" id="returnedItemsSection">
     <div class="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap"><h2 class="h5 mb-0"><i class="bi bi-arrow-counterclockwise expense-section-icon me-2" aria-hidden="true"></i>Returned Items / Eggs</h2><button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#addReturnModal"><i class="bi bi-reply me-1" aria-hidden="true"></i>Add Return</button></div>
-    <div class="card-body"><p class="text-muted">Record the expense or refund for a return. These amounts are included once in Total Expenses. Returned stock is not automatically made available for sale.</p><div class="table-responsive"><table class="table table-hover"><thead><tr><th>Date</th><th>Type</th><th>Reason</th><th>Quantity</th><th>Amount</th></tr></thead><tbody id="returnedItemsBody"></tbody></table></div></div>
+    <div class="card-body"><p class="text-muted">Record the expense or refund for a return. These amounts are included once in Total Expenses. Returned stock is not automatically made available for sale.</p><div class="table-responsive"><table class="table table-hover"><thead><tr><th>Date</th><th>Type</th><th>Reason</th><th>Quantity</th><th>Amount</th></tr></thead><tbody id="returnedItemsBody"></tbody></table></div>{% include "record_pager.html" with pager_id="returnsPager" pager_label="Returned item pages" only %}</div>
 </section>
 <div class="modal fade" id="addReturnModal" tabindex="-1" aria-labelledby="addReturnTitle"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="addReturnTitle">Add Returned Item / Eggs</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body">
 <form id="returnExpenseForm">
@@ -113,6 +114,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/record_pager.js' %}"></script>
 <script src="{% static 'js/record_help.js' %}?v=1"></script>
 <script>
     const deletingExpenseIds = new Set();
@@ -158,9 +160,11 @@
     }
 
     function isReturnExpense(expense) {return ['return_eggs','return_item'].includes(expense.expense_type);}
-    function loadReturnExpenses(records) {
+    const setExpenseRecords = createRecordPager('expensesPager', renderExpenseRows);
+    const setReturnRecords = createRecordPager('returnsPager', renderReturnRows);
+
+    function renderReturnRows(returns) {
         const body=document.getElementById('returnedItemsBody');body.replaceChildren();
-        const returns=records.filter(isReturnExpense).sort((a,b)=>(a.branch_name || 'Unassigned').localeCompare(b.branch_name || 'Unassigned') || b.date.localeCompare(a.date) || b.id-a.id);
         let currentBranch=null;
         for(const expense of returns){
             const branch=expense.branch_name || 'Unassigned';
@@ -202,17 +206,71 @@
         return {results:records};
     }
 
+    const isUnassignedInventory = expense => expense.branch == null && (expense.inventory_purchase || expense.category === 'inventory');
+    const groupName = expense => isUnassignedInventory(expense) ? 'Unassigned inventory costs' : (expense.branch_name || 'Unassigned');
+
+    function renderExpenseRows(records) {
+        const tbody = document.getElementById('expensesBody');
+        tbody.replaceChildren();
+        let currentBranch = null;
+        records.forEach(expense => {
+            const branchName = expense.branch_name || 'Unassigned';
+            if (currentBranch !== groupName(expense)) {
+                currentBranch = groupName(expense);
+                const branchRow = tbody.insertRow();
+                branchRow.className = 'table-light';
+                const branchCell = branchRow.insertCell();
+                branchCell.colSpan = 9;
+                branchCell.className = 'fw-bold text-uppercase small text-muted';
+                branchCell.textContent = currentBranch;
+            }
+
+            const row = document.createElement('tr');
+            addExpenseCell(row, branchName);
+            addExpenseCell(row, formatExpenseDate(expense.date));
+            addExpenseCell(row, expenseTypeLabel(expense.expense_type));
+            addExpenseCell(row, expense.description);
+            addExpenseCell(row, expense.distribution_date ? formatExpenseDate(expense.distribution_date) : '—');
+            addExpenseCell(row, expenseItemQuantity(expense));
+            addExpenseCell(row, expenseItemUnitCost(expense));
+            addExpenseCell(row, '\u20b1' + parseFloat(expense.amount).toFixed(2));
+
+            const actionsCell = row.insertCell();
+            const deleteButton = document.createElement('button');
+            deleteButton.className = 'btn btn-sm btn-danger';
+            deleteButton.type = 'button';
+            deleteButton.textContent = 'Delete';
+            deleteButton.addEventListener('click', () => {
+                confirmDeleteExpense(expense.id, expense.description);
+            });
+            if (isUnassignedInventory(expense) || expense.inventory_purchase || expense.inventory_distribution || expense.flock_purchase || expense.health_record) {
+                const source=document.createElement('span');source.className='expense-source-badge';
+                source.textContent=expense.health_record ? 'Health Record' : expense.flock_purchase ? 'Flock Purchase' : (expense.distribution_reversed_at ? 'Reversed Distribution' : (expense.inventory_distribution ? 'Inventory Distribution' : 'Remaining Inventory Purchase'));
+                actionsCell.append(source);
+            } else {
+                const editButton = document.createElement('button');
+                editButton.className = 'btn btn-sm btn-outline-primary';
+                editButton.type = 'button';
+                editButton.textContent = 'Edit';
+                editButton.setAttribute('aria-label', 'Edit expense ' + expense.description);
+                editButton.addEventListener('click', () => editExpense(expense));
+                const group = document.createElement('div');
+                group.className = 'd-inline-flex gap-2';
+                group.append(editButton, deleteButton);
+                actionsCell.append(group);
+            }
+
+            tbody.appendChild(row);
+        });
+    }
+
     function loadExpenses() {
         return fetchAllExpenses()
             .then(data => {
-                const tbody = document.getElementById('expensesBody');
-                tbody.innerHTML = '';
                 const allRecords = data.results || [];
-                loadReturnExpenses(allRecords);
+                setReturnRecords(allRecords.filter(isReturnExpense).sort((a,b)=>(a.branch_name || 'Unassigned').localeCompare(b.branch_name || 'Unassigned') || b.date.localeCompare(a.date) || b.id-a.id));
                 const total = allRecords.reduce((sum, expense) => sum + Number(expense.amount), 0);
 
-                const isUnassignedInventory = expense => expense.branch == null && (expense.inventory_purchase || expense.category === 'inventory');
-                const groupName = expense => isUnassignedInventory(expense) ? 'Unassigned inventory costs' : (expense.branch_name || 'Unassigned');
                 const records = allRecords.filter(expense => !isReturnExpense(expense) && (!isUnassignedInventory(expense) || Number(expense.amount) !== 0)).sort((a, b) => {
                     const branchA = groupName(a).toLowerCase();
                     const branchB = groupName(b).toLowerCase();
@@ -220,57 +278,7 @@
                     return new Date(b.date) - new Date(a.date);
                 });
 
-                let currentBranch = null;
-                records.forEach(expense => {
-                    const branchName = expense.branch_name || 'Unassigned';
-                    if (currentBranch !== groupName(expense)) {
-                        currentBranch = groupName(expense);
-                        const branchRow = tbody.insertRow();
-                        branchRow.className = 'table-light';
-                        const branchCell = branchRow.insertCell();
-                        branchCell.colSpan = 9;
-                        branchCell.className = 'fw-bold text-uppercase small text-muted';
-                        branchCell.textContent = currentBranch;
-                    }
-
-                    const row = document.createElement('tr');
-                    addExpenseCell(row, branchName);
-                    addExpenseCell(row, formatExpenseDate(expense.date));
-                    addExpenseCell(row, expenseTypeLabel(expense.expense_type));
-                    addExpenseCell(row, expense.description);
-                    addExpenseCell(row, expense.distribution_date ? formatExpenseDate(expense.distribution_date) : '—');
-                    addExpenseCell(row, expenseItemQuantity(expense));
-                    addExpenseCell(row, expenseItemUnitCost(expense));
-                    addExpenseCell(row, '\u20b1' + parseFloat(expense.amount).toFixed(2));
-
-                    const actionsCell = row.insertCell();
-                    const deleteButton = document.createElement('button');
-                    deleteButton.className = 'btn btn-sm btn-danger';
-                    deleteButton.type = 'button';
-                    deleteButton.textContent = 'Delete';
-                    deleteButton.addEventListener('click', () => {
-                        confirmDeleteExpense(expense.id, expense.description);
-                    });
-                    if (isUnassignedInventory(expense) || expense.inventory_purchase || expense.inventory_distribution || expense.flock_purchase || expense.health_record) {
-                        const source=document.createElement('span');source.className='expense-source-badge';
-                        source.textContent=expense.health_record ? 'Health Record' : expense.flock_purchase ? 'Flock Purchase' : (expense.distribution_reversed_at ? 'Reversed Distribution' : (expense.inventory_distribution ? 'Inventory Distribution' : 'Remaining Inventory Purchase'));
-                        actionsCell.append(source);
-                    } else {
-                        const editButton = document.createElement('button');
-                        editButton.className = 'btn btn-sm btn-outline-primary';
-                        editButton.type = 'button';
-                        editButton.textContent = 'Edit';
-                        editButton.setAttribute('aria-label', 'Edit expense ' + expense.description);
-                        editButton.addEventListener('click', () => editExpense(expense));
-                        const group = document.createElement('div');
-                        group.className = 'd-inline-flex gap-2';
-                        group.append(editButton, deleteButton);
-                        actionsCell.append(group);
-                    }
-
-                    tbody.appendChild(row);
-                });
-
+                setExpenseRecords(records);
                 document.getElementById('totalExpenses').textContent = '\u20b1' + total.toFixed(2);
             }).catch(error => showAppDialog(error.message, 'Expenses'));
     }
