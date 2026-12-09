@@ -38,6 +38,7 @@
                 <!-- Data will be loaded here -->
             </tbody>
         </table></div>
+        {% include "record_pager.html" with pager_id="flocksBodyPager" pager_label="Current flock pages" only %}
     </div>
 </div>
 
@@ -45,7 +46,7 @@
 <div class="modal fade" id="flockHistoryPanel" tabindex="-1" aria-labelledby="flockHistoryTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
         <div class="modal-header"><h2 class="modal-title h5" id="flockHistoryTitle">Flock History</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close flock history"></button></div>
-        <div class="modal-body"><p class="text-muted">Sold flocks and flocks with no live chicken remain here with their records. Broilers already recorded as production can still be sold from Revenue while stock is available.</p><div class="table-responsive"><table class="table table-hover"><thead><tr><th>Branch</th><th>Flock ID</th><th>Type</th><th>Live chicken</th><th>Reason</th><th>Source</th><th>Purchase cost</th><th>Purchase Date</th><th>Added Date</th><th>Days since delivery / hatch</th><th>Readiness window</th><th>Actions</th></tr></thead><tbody id="flockHistoryBody"></tbody></table></div></div>
+        <div class="modal-body"><p class="text-muted">Sold flocks and flocks with no live chicken remain here with their records. Broilers already recorded as production can still be sold from Revenue while stock is available.</p><div class="table-responsive"><table class="table table-hover"><thead><tr><th>Branch</th><th>Flock ID</th><th>Type</th><th>Live chicken</th><th>Reason</th><th>Source</th><th>Purchase cost</th><th>Purchase Date</th><th>Added Date</th><th>Days since delivery / hatch</th><th>Readiness window</th><th>Actions</th></tr></thead><tbody id="flockHistoryBody"></tbody></table></div>{% include "record_pager.html" with pager_id="flockHistoryBodyPager" pager_label="Flock history pages" only %}</div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button></div>
     </div></div>
 </div>
@@ -121,6 +122,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/record_pager.js' %}?v=2"></script>
 <script>
     let editingFlockId = null;
     let deletingFlockId = null;
@@ -278,5 +280,5 @@
 
     document.addEventListener('DOMContentLoaded', () => loadFlocks());
 </script>
-<script src="{% static 'js/flock_history.js' %}?v=6-purchase-date"></script>
+<script src="{% static 'js/flock_history.js' %}?v=7-pagination"></script>
 {% endblock %}

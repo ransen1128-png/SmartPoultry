@@ -2,7 +2,7 @@
 <div class="table-responsive farm-branch-table-wrap" tabindex="0" role="region" aria-label="Farm branches table">
 <table class="table table-hover align-middle farm-branch-table">
     <thead><tr><th scope="col">#</th><th scope="col">Branch Name</th><th scope="col">Province</th><th scope="col">City/Municipality</th><th scope="col">Barangay</th><th scope="col">Barrio/Sitio</th><th scope="col">Contact Number</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
-    <tbody>
+    <tbody id="farmBranchRows">
         {% if show_farm %}
         <tr id="location-farm-{{ farm.pk }}" data-farm-row data-details-modal="farmDetails">
             <td>1</td><td>{{ farm.name }} <span class="farm-main-badge" data-main-branch-label>Main Branch</span></td>
@@ -33,6 +33,7 @@
     </tbody>
 </table>
 </div>
+{% include "record_pager.html" with pager_id="farmBranchRowsPager" pager_label="Farm branch pages" only %}
 <div class="modal fade" id="farmDetails" tabindex="-1" aria-labelledby="farmDetailsTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
         <div class="modal-header"><h5 class="modal-title" id="farmDetailsTitle">{{ farm.name }}{% if has_branches %} (Main Branch){% endif %}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>

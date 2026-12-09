@@ -132,6 +132,8 @@ async function loadInventory() {
     }
     if(!body.rows.length){const cell=body.insertRow().insertCell();cell.colSpan=8;cell.textContent='No items in stock. Depleted items are available in History.';}
     if(!history.rows.length){const cell=history.insertRow().insertCell();cell.colSpan=7;cell.textContent='No depleted inventory items.';}
+    paginateTableRows('inventoryBody');
+    paginateTableRows('depletedInventoryBody');
     if(typeof loadBranchStock==='function')await loadBranchStock();
 }
 async function loadDistributionHistory(inventoryId=null) {
@@ -147,4 +149,5 @@ async function loadDistributionHistory(inventoryId=null) {
             else {const button=document.createElement('button');button.type='button';button.className='btn btn-sm btn-outline-danger';button.textContent='Reverse';button.addEventListener('click',()=>requestReversal(row));actions.append(button);}
         }
     } catch(error){const cell=body.insertRow().insertCell();cell.colSpan=8;cell.textContent=error.message;}
+    paginateTableRows('distributionHistoryBody', true);
 }

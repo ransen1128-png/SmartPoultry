@@ -26,8 +26,22 @@ function createRecordPager(id, renderRows) {
         render();
     });
 
-    return function setRecords(updatedRecords) {
+    return function setRecords(updatedRecords, resetPage = false) {
         records = updatedRecords;
+        if (resetPage) page = 1;
         render();
     };
+}
+
+const tablePagers = new WeakMap();
+
+function paginateTableRows(bodyId, resetPage = false) {
+    const body = document.getElementById(bodyId);
+    if (!body) return;
+    let setRows = tablePagers.get(body);
+    if (!setRows) {
+        setRows = createRecordPager(bodyId + 'Pager', rows => body.replaceChildren(...rows));
+        tablePagers.set(body, setRows);
+    }
+    setRows(Array.from(body.rows), resetPage);
 }

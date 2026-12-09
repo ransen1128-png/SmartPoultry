@@ -110,6 +110,7 @@
 {% if open_branch_modal %}<span hidden id="openBranchModal" data-modal-id="{{ open_branch_modal }}"></span>{% endif %}
 {% endblock %}
 {% block extra_js %}
+<script src="{% static 'js/record_pager.js' %}?v=2"></script>
 <script src="{% static 'js/farm_location_updates.js' %}?v=1"></script>
-<script src="{% static 'js/farm_branches.js' %}?v=6"></script>
+<script src="{% static 'js/farm_branches.js' %}?v=7"></script>
 {% endblock %}

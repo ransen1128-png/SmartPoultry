@@ -3,6 +3,7 @@
     const list = document.getElementById('branchList');
     const search = document.getElementById('branchSearchForm');
     if (!list || !search) return;
+    paginateTableRows("farmBranchRows");
     const lookupStatus = document.getElementById('farmLookupStatus');
     let lookupSequence = 0;
     const pending = new WeakSet();
@@ -21,6 +22,7 @@
     let revision = 0;
     function updateList(data) {
         list.innerHTML = data.html;
+        paginateTableRows("farmBranchRows");
         list.inert = false;
         if (data.query !== undefined) search.elements.q.value = data.query;
         if (data.status_filter !== undefined) search.elements.status.value = data.status_filter;

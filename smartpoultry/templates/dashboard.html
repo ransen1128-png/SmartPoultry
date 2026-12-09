@@ -128,7 +128,7 @@
                         <th>Profit</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="dashboardBranchRows">
                     {% for summary in branch_summaries %}
                     <tr>
                         <td>{{ summary.branch.name }}</td>
@@ -155,6 +155,7 @@
                 </tbody>
             </table>
         </div>
+        {% include "record_pager.html" with pager_id="dashboardBranchRowsPager" pager_label="Dashboard branch overview pages" only %}
     </div>
     <div class="panel-card prediction-card">
         <div class="panel-title">Live Snapshot</div>
@@ -222,6 +223,8 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/record_pager.js' %}?v=2"></script>
+<script>paginateTableRows("dashboardBranchRows");</script>
 {{ chart_data|json_script:"dashboard-chart-data" }}
 <script>
     function initDashboard() {

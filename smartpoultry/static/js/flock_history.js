@@ -22,6 +22,8 @@ async function loadFlocks() {
             }
         }
         for(const [body,message] of [[current,'No current flocks.'],[history,'No completed flocks yet.']])if(!body.rows.length){const cell=body.insertRow().insertCell();cell.colSpan=12;cell.textContent=message;}
+        paginateTableRows('flocksBody');
+        paginateTableRows('flockHistoryBody');
         document.getElementById('flockHistoryBtn').textContent='History ('+records.filter(row=>row.in_history).length+')';
     } catch(error){showMessageDialog(error.message,'Flocks');}
 }

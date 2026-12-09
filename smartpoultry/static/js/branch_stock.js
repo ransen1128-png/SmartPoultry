@@ -16,6 +16,7 @@ async function loadBranchStock(){
             if(lot.active && Number(lot.remaining)>0){const button=document.createElement('button');button.type='button';button.className='btn btn-sm btn-outline-primary';button.textContent='Record use';button.onclick=()=>openBranchUsage(lot.id);cell.append(button);}
         }
         if(!lots.length){const cell=body.insertRow().insertCell();cell.colSpan=6;cell.textContent='No stock has been distributed to branches.';}
+        paginateTableRows('branchStockBody');
         const usages=await pagedInventoryRecords('/api/inventory/usage/'),history=document.getElementById('branchUsageBody');history.replaceChildren();branchUsageRecords.clear();
         for(const usage of usages){
             branchUsageRecords.set(usage.id,usage);const row=history.insertRow();
@@ -23,6 +24,7 @@ async function loadBranchStock(){
             const cell=row.insertCell();if(!usage.voided_at){const button=document.createElement('button');button.type='button';button.className='btn btn-sm btn-outline-danger';button.textContent='Reverse usage';button.onclick=()=>openBranchUsage(usage.id,true);cell.append(button);}
         }
         if(!usages.length){const cell=history.insertRow().insertCell();cell.colSpan=7;cell.textContent='No branch usage recorded yet.';}
+        paginateTableRows('branchUsageBody');
         document.getElementById('branchStockError').textContent='';
     }catch(error){document.getElementById('branchStockError').textContent=error.message;}
 }

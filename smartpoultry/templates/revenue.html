@@ -63,7 +63,7 @@
 
 <!-- Add Revenue Modal -->
 <details class="card mb-4" id="legacy-reconciliation"><summary class="card-header">Reconcile older sales with production</summary>
-<div class="card-body"><p>Confirm the actual batch used by each older sale. Only matching units and sufficient stock are offered; no conversion is assumed.</p><div id="legacySales"></div><p id="legacyError" class="text-danger" role="alert"></p></div></details>
+<div class="card-body"><p>Confirm the actual batch used by each older sale. Only matching units and sufficient stock are offered; no conversion is assumed.</p><div id="legacySales"></div>{% include "record_pager.html" with pager_id="legacySalesPager" pager_label="Older revenue record pages" only %}<p id="legacyError" class="text-danger" role="alert"></p></div></details>
 <div class="modal fade" id="addRevenueModal" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
@@ -124,29 +124,35 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/record_pager.js' %}"></script>
+<script src="{% static 'js/record_pager.js' %}?v=2"></script>
 <script>
+    const setLegacySales = createRecordPager('legacySalesPager', renderLegacySales);
+
+    function renderLegacySales(sales) {
+        const container = document.getElementById('legacySales');
+        container.replaceChildren();
+        if (!sales.length) container.textContent='No older sales need a production link.';
+        sales.forEach(sale=>{
+            const row=document.createElement('div');row.className='border-bottom py-3';
+            const description=document.createElement('p');description.textContent=`Revenue #${sale.id}: ${sale.date}, ${sale.product}, ${sale.quantity} ${sale.unit}. ${sale.reasons.join(' ')}`;
+            const select=document.createElement('select');select.className='form-select mb-2';select.add(new Option('Select the actual production batch',''));
+            sale.candidates.forEach(p=>select.add(new Option(p.label,p.id)));
+            const button=document.createElement('button');button.type='button';button.className='btn btn-outline-primary';button.textContent='Confirm production link';button.disabled=!sale.candidates.length;
+            button.addEventListener('click',async()=>{
+                if (!select.value) {select.focus();return;}
+                button.disabled=true;
+                try {
+                    const result=await fetch(`/api/revenue/${sale.id}/reconcile/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},body:JSON.stringify({production:Number(select.value)})});
+                    if (!result.ok) {const data=await result.json();throw new Error(JSON.stringify(data));}
+                    document.getElementById('legacyError').textContent='';loadLegacySales();loadProductionStock();loadRevenue();
+            }
+
     async function loadLegacySales() {
-        const container=document.getElementById('legacySales');
         try {
-            const response=await fetch('/api/revenue/legacy-production/');
+            const response = await fetch('/api/revenue/legacy-production/');
             if (!response.ok) throw new Error('Unable to load older sales.');
-            const sales=await response.json();container.replaceChildren();
-            if (!sales.length) container.textContent='No older sales need a production link.';
-            sales.forEach(sale=>{
-                const row=document.createElement('div');row.className='border-bottom py-3';
-                const description=document.createElement('p');description.textContent=`Revenue #${sale.id}: ${sale.date}, ${sale.product}, ${sale.quantity} ${sale.unit}. ${sale.reasons.join(' ')}`;
-                const select=document.createElement('select');select.className='form-select mb-2';select.add(new Option('Select the actual production batch',''));
-                sale.candidates.forEach(p=>select.add(new Option(p.label,p.id)));
-                const button=document.createElement('button');button.type='button';button.className='btn btn-outline-primary';button.textContent='Confirm production link';button.disabled=!sale.candidates.length;
-                button.addEventListener('click',async()=>{
-                    if (!select.value) {select.focus();return;}
-                    button.disabled=true;
-                    try {
-                        const result=await fetch(`/api/revenue/${sale.id}/reconcile/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},body:JSON.stringify({production:Number(select.value)})});
-                        if (!result.ok) {const data=await result.json();throw new Error(JSON.stringify(data));}
-                        document.getElementById('legacyError').textContent='';loadLegacySales();loadProductionStock();loadRevenue();
-                    } catch(error) {document.getElementById('legacyError').textContent=error.message;button.disabled=false;}
+            setLegacySales(await response.json());
+        } catch(error) {document.getElementById('legacyError').textContent=error.message;button.disabled=false;}
                 });row.append(description,select,button);container.append(row);
             });
         } catch(error) {document.getElementById('legacyError').textContent=error.message;}
