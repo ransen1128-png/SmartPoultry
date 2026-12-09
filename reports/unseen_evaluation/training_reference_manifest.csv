@@ -1,0 +1,8 @@
+image,age_months,chicken_id,source_group,photo_view,record_reference
+../../spur_age/dataset/images/9months (10).jpeg,9,training-visual_family_002,visual_family_002,whole_bird,User explicitly confirmed existing ages on 2026-11-09
+../../spur_age/dataset/images/6months (100).jpg,6,training-visual_family_004,visual_family_004,whole_bird,User explicitly confirmed existing ages on 2026-11-09
+../../spur_age/dataset/images/18months (156).jpg,18,training-visual_family_007,visual_family_007,whole_bird,User explicitly confirmed existing ages on 2026-11-09
+../../spur_age/dataset/images/11months (100).jpg,11,training-visual_family_025,visual_family_025,whole_bird,User explicitly confirmed existing ages on 2026-11-09
+../../spur_age/dataset/images/3months (10).jpg,3,training-visual_family_032,visual_family_032,whole_bird,User explicitly confirmed existing ages on 2026-11-09
+../../spur_age/dataset/images/14months (383).jpg,14,training-visual_family_042,visual_family_042,whole_bird,User explicitly confirmed existing ages on 2026-11-09
+../../spur_age/dataset/images/12months (382).jpg,12,training-visual_family_045,visual_family_045,whole_bird,User explicitly confirmed existing ages on 2026-11-09

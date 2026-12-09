@@ -1,0 +1,509 @@
+{
+  "scope": "Preliminary offline comparison using training references. Candidate labels are from existing records and owner captions. Image screening does not verify bird or source independence. The web upload and subject checks are outside this comparison.",
+  "model": {
+    "runtime": "onnx",
+    "model_variant": "finetuned",
+    "checkpoint_sha256": "91ec42527a3d958e75cb105bc31deffa2f96b5ce82aa3e7fd2c8b3d7015bb61c",
+    "inference_files": {
+      "age.onnx": "d1cb8660aba5e8bc2b95058568aff17810b408ae58842893cd16c1c9bbb4383e",
+      "age.json": "df2ef5670609fb7be6b5dc994579994d8ee883f4054daee83594aafac390f791"
+    },
+    "scope": "Age model on eligible photos with known subjects. The web upload and subject detection are outside this score."
+  },
+  "reference_birds": 7,
+  "matching": {
+    "neighbors": 3,
+    "min_similarity": 0.85,
+    "max_age_spread_months": 2.0
+  },
+  "scores": {
+    "all": {
+      "baseline": {
+        "eligible_birds": 28,
+        "estimates": 28,
+        "withheld": 0,
+        "within_one_month_count": 1,
+        "within_one_month_percent": 3.5714285714285716,
+        "mae_months_on_estimates": 9.984095714285713
+      },
+      "matching": {
+        "eligible_birds": 28,
+        "estimates": 0,
+        "withheld": 28,
+        "within_one_month_count": 0,
+        "within_one_month_percent": 0.0,
+        "mae_months_on_estimates": null
+      },
+      "assisted": {
+        "eligible_birds": 28,
+        "estimates": 28,
+        "withheld": 0,
+        "within_one_month_count": 1,
+        "within_one_month_percent": 3.5714285714285716,
+        "mae_months_on_estimates": 9.984095714285713
+      }
+    },
+    "1 to under 7 months": {
+      "baseline": {
+        "eligible_birds": 24,
+        "estimates": 24,
+        "withheld": 0,
+        "within_one_month_count": 0,
+        "within_one_month_percent": 0.0,
+        "mae_months_on_estimates": 10.555178333333332
+      },
+      "matching": {
+        "eligible_birds": 24,
+        "estimates": 0,
+        "withheld": 24,
+        "within_one_month_count": 0,
+        "within_one_month_percent": 0.0,
+        "mae_months_on_estimates": null
+      },
+      "assisted": {
+        "eligible_birds": 24,
+        "estimates": 24,
+        "withheld": 0,
+        "within_one_month_count": 0,
+        "within_one_month_percent": 0.0,
+        "mae_months_on_estimates": 10.555178333333332
+      }
+    },
+    "7 to under 13 months": {
+      "baseline": {
+        "eligible_birds": 4,
+        "estimates": 4,
+        "withheld": 0,
+        "within_one_month_count": 1,
+        "within_one_month_percent": 25.0,
+        "mae_months_on_estimates": 6.557600000000001
+      },
+      "matching": {
+        "eligible_birds": 4,
+        "estimates": 0,
+        "withheld": 4,
+        "within_one_month_count": 0,
+        "within_one_month_percent": 0.0,
+        "mae_months_on_estimates": null
+      },
+      "assisted": {
+        "eligible_birds": 4,
+        "estimates": 4,
+        "withheld": 0,
+        "within_one_month_count": 1,
+        "within_one_month_percent": 25.0,
+        "mae_months_on_estimates": 6.557600000000001
+      }
+    },
+    "13 to under 25 months": {
+      "baseline": {
+        "eligible_birds": 0,
+        "estimates": 0,
+        "withheld": 0,
+        "within_one_month_count": 0,
+        "within_one_month_percent": null,
+        "mae_months_on_estimates": null
+      },
+      "matching": {
+        "eligible_birds": 0,
+        "estimates": 0,
+        "withheld": 0,
+        "within_one_month_count": 0,
+        "within_one_month_percent": null,
+        "mae_months_on_estimates": null
+      },
+      "assisted": {
+        "eligible_birds": 0,
+        "estimates": 0,
+        "withheld": 0,
+        "within_one_month_count": 0,
+        "within_one_month_percent": null,
+        "mae_months_on_estimates": null
+      }
+    }
+  },
+  "results": [
+    {
+      "chicken_id": "batch-1-1",
+      "source_group": "https://www.backyardchickens.com/gallery/talgarth-cropped-jpg.7976346/",
+      "age_months": 6.9322,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/gallery/talgarth-cropped-jpg.7976346/",
+      "baseline_months": 15.6,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 15.6
+    },
+    {
+      "chicken_id": "batch-1-2",
+      "source_group": "https://www.backyardchickens.com/gallery/merioneth-feb-26-jpg.7976339/",
+      "age_months": 9.692,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/gallery/merioneth-feb-26-jpg.7976339/",
+      "baseline_months": 16.4,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 16.4
+    },
+    {
+      "chicken_id": "batch-1-4",
+      "source_group": "https://www.backyardchickens.com/gallery/wig-feb-26-jpg.7976349/",
+      "age_months": 10.6776,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/gallery/wig-feb-26-jpg.7976349/",
+      "baseline_months": 16.5,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 16.5
+    },
+    {
+      "chicken_id": "batch-1-5",
+      "source_group": "https://www.backyardchickens.com/gallery/img-1290-jpeg.7972854/",
+      "age_months": 2.4969,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/gallery/img-1290-jpeg.7972854/",
+      "baseline_months": 12.9,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 12.9
+    },
+    {
+      "chicken_id": "batch-2-1",
+      "source_group": "https://www.backyardchickens.com/gallery/rusty-at-13-weeks-old.7919668/",
+      "age_months": 2.98973,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/gallery/rusty-at-13-weeks-old.7919668/",
+      "baseline_months": 14.7,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 14.7
+    },
+    {
+      "chicken_id": "batch-2-2",
+      "source_group": "https://www.backyardchickens.com/threads/rooster-cockerel-photo-thread.1335354/",
+      "age_months": 4.59959,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/rooster-cockerel-photo-thread.1335354/",
+      "baseline_months": 9.7,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 9.7
+    },
+    {
+      "chicken_id": "batch-2-3",
+      "source_group": "https://www.backyardchickens.com/threads/rooster-cockerel-photo-thread.1335354/",
+      "age_months": 5.0,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/rooster-cockerel-photo-thread.1335354/",
+      "baseline_months": 16.8,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 16.8
+    },
+    {
+      "chicken_id": "batch-2-4",
+      "source_group": "https://beanandbantam.com/2015/03/22/tips-for-brooding-chicks-indoors/",
+      "age_months": 4.0,
+      "photo_view": "whole_bird",
+      "record_reference": "https://beanandbantam.com/2015/03/22/tips-for-brooding-chicks-indoors/",
+      "baseline_months": 21.9,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 21.9
+    },
+    {
+      "chicken_id": "batch-3-1",
+      "source_group": "https://www.backyardchickens.com/threads/spartacus-the-welsummer-rooster.1242016/",
+      "age_months": 3.8439,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/spartacus-the-welsummer-rooster.1242016/",
+      "baseline_months": 12.3,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 12.3
+    },
+    {
+      "chicken_id": "batch-3-2",
+      "source_group": "https://www.backyardchickens.com/threads/california-free-rehomings.1673966/",
+      "age_months": 4.0,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/california-free-rehomings.1673966/",
+      "baseline_months": 13.5,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 13.5
+    },
+    {
+      "chicken_id": "batch-3-7",
+      "source_group": "https://www.backyardchickens.com/threads/neutering-my-rooster.1330358/page-2",
+      "age_months": 4.0,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/neutering-my-rooster.1330358/page-2",
+      "baseline_months": 18.1,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 18.1
+    },
+    {
+      "chicken_id": "batch-3-8",
+      "source_group": "https://www.backyardchickens.com/threads/is-this-bcm-a-rooster.1126430/",
+      "age_months": 4.0246,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/is-this-bcm-a-rooster.1126430/",
+      "baseline_months": 10.7,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 10.7
+    },
+    {
+      "chicken_id": "batch-4-1",
+      "source_group": "https://www.backyardchickens.com/threads/show-off-your-beautiful-rooster.1688435/page-11",
+      "age_months": 3.0,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/show-off-your-beautiful-rooster.1688435/page-11",
+      "baseline_months": 14.7,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 14.7
+    },
+    {
+      "chicken_id": "batch-4-8",
+      "source_group": "https://www.backyardchickens.com/threads/4-roosters-in-need-of-re-homing-indianapolis.1681668/",
+      "age_months": 3.269,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/4-roosters-in-need-of-re-homing-indianapolis.1681668/",
+      "baseline_months": 13.7,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 13.7
+    },
+    {
+      "chicken_id": "batch-4-13",
+      "source_group": "https://www.backyardchickens.com/threads/rooster.1591928/",
+      "age_months": 5.5,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/rooster.1591928/",
+      "baseline_months": 17.4,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 17.4
+    },
+    {
+      "chicken_id": "batch-5-1",
+      "source_group": "https://www.backyardchickens.com/threads/chicagoland-il-hand-raised-7-week-old-roosters-friendly-split-lav-orpingtons-gorgeous-cream-legbar.1691904/",
+      "age_months": 1.725,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/chicagoland-il-hand-raised-7-week-old-roosters-friendly-split-lav-orpingtons-gorgeous-cream-legbar.1691904/",
+      "baseline_months": 9.2,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 9.2
+    },
+    {
+      "chicken_id": "batch-5-2",
+      "source_group": "https://www.backyardchickens.com/threads/chicagoland-il-hand-raised-7-week-old-roosters-friendly-split-lav-orpingtons-gorgeous-cream-legbar.1691904/",
+      "age_months": 1.725,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/chicagoland-il-hand-raised-7-week-old-roosters-friendly-split-lav-orpingtons-gorgeous-cream-legbar.1691904/",
+      "baseline_months": 12.6,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 12.6
+    },
+    {
+      "chicken_id": "batch-5-3",
+      "source_group": "https://www.backyardchickens.com/threads/chicagoland-il-hand-raised-7-week-old-roosters-friendly-split-lav-orpingtons-gorgeous-cream-legbar.1691904/",
+      "age_months": 1.725,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/chicagoland-il-hand-raised-7-week-old-roosters-friendly-split-lav-orpingtons-gorgeous-cream-legbar.1691904/",
+      "baseline_months": 16.1,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 16.1
+    },
+    {
+      "chicken_id": "batch-5-6",
+      "source_group": "https://www.backyardchickens.com/threads/barnyard-mix-7-8-week-old-roosters.1572271/",
+      "age_months": 1.725,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/barnyard-mix-7-8-week-old-roosters.1572271/",
+      "baseline_months": 15.3,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 15.3
+    },
+    {
+      "chicken_id": "batch-5-8",
+      "source_group": "https://www.backyardchickens.com/threads/colorado-springs-handsome-23-week-old-silkie-cockerels.1674966/",
+      "age_months": 5.29,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/colorado-springs-handsome-23-week-old-silkie-cockerels.1674966/",
+      "baseline_months": 22.5,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 22.5
+    },
+    {
+      "chicken_id": "batch-5-9",
+      "source_group": "https://www.backyardchickens.com/threads/colorado-springs-handsome-23-week-old-silkie-cockerels.1674966/",
+      "age_months": 5.29,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/colorado-springs-handsome-23-week-old-silkie-cockerels.1674966/",
+      "baseline_months": 14.4,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 14.4
+    },
+    {
+      "chicken_id": "batch-5-11",
+      "source_group": "https://www.backyardchickens.com/threads/12-week-hand-raised-silkie-roos-central-kentucky.1619449/",
+      "age_months": 2.99,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/12-week-hand-raised-silkie-roos-central-kentucky.1619449/",
+      "baseline_months": 11.4,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 11.4
+    },
+    {
+      "chicken_id": "batch-5-16",
+      "source_group": "https://www.backyardchickens.com/threads/12-week-hand-raised-silkie-roos-central-kentucky.1619449/",
+      "age_months": 2.99,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/12-week-hand-raised-silkie-roos-central-kentucky.1619449/",
+      "baseline_months": 9.1,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 9.1
+    },
+    {
+      "chicken_id": "batch-5-17",
+      "source_group": "https://www.backyardchickens.com/threads/12-week-hand-raised-silkie-roos-central-kentucky.1619449/",
+      "age_months": 2.99,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.backyardchickens.com/threads/12-week-hand-raised-silkie-roos-central-kentucky.1619449/",
+      "baseline_months": 15.0,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 15.0
+    },
+    {
+      "chicken_id": "batch-6-11",
+      "source_group": "https://www.flickr.com/photos/76974854@N04/49980297752/",
+      "age_months": 2.0698,
+      "photo_view": "whole_bird",
+      "record_reference": "https://www.flickr.com/photos/76974854@N04/49980297752/",
+      "baseline_months": 9.2,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 9.2
+    },
+    {
+      "chicken_id": "batch-6-14",
+      "source_group": "https://commons.wikimedia.org/wiki/File:Pavlovian_black-white_chicken_rooster_2.jpg",
+      "age_months": 4.0,
+      "photo_view": "whole_bird",
+      "record_reference": "https://commons.wikimedia.org/wiki/File:Pavlovian_black-white_chicken_rooster_2.jpg",
+      "baseline_months": 12.7,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 12.7
+    },
+    {
+      "chicken_id": "batch-6-21",
+      "source_group": "https://commons.wikimedia.org/wiki/File:Indio_gigante.jpg",
+      "age_months": 8.0,
+      "photo_view": "whole_bird",
+      "record_reference": "https://commons.wikimedia.org/wiki/File:Indio_gigante.jpg",
+      "baseline_months": 8.8,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 8.8
+    },
+    {
+      "chicken_id": "batch-6-23",
+      "source_group": "https://commons.wikimedia.org/wiki/File:CuckooMaransRooster.jpg",
+      "age_months": 9.0,
+      "photo_view": "whole_bird",
+      "record_reference": "https://commons.wikimedia.org/wiki/File:CuckooMaransRooster.jpg",
+      "baseline_months": 21.9,
+      "matched_months": null,
+      "reason": "Insufficient strong matches across sources",
+      "matches": [],
+      "assisted_months": 21.9
+    }
+  ],
+  "exclusions": [],
+  "reference_manifest": "reports/unseen_evaluation/training_reference_manifest.csv",
+  "input_notes": [
+    "Seven visually reviewed whole-bird examples from the audited training corpus, one per conservative visual family. These families do not establish farm or individual bird identity.",
+    "Compared photos previously scored in external Batches 1-6. The oversized original in Batch 1 and the cropped head-and-breast photo in Batch 6 were excluded before inference.",
+    "The comparison candidates were screened against the known image inventory and against each other. The sample is not an independently verified holdout.",
+    "Assisted inference averages the baseline and reference median when a match passes. Otherwise it retains the baseline."
+  ],
+  "sensitivity": {
+    "matching": {
+      "neighbors": 3,
+      "min_similarity": 0.7,
+      "max_age_spread_months": 2.0
+    },
+    "scores": {
+      "baseline": {
+        "eligible_birds": 28,
+        "estimates": 28,
+        "withheld": 0,
+        "within_one_month_count": 1,
+        "within_one_month_percent": 3.5714285714285716,
+        "mae_months_on_estimates": 9.984095714285713
+      },
+      "matching": {
+        "eligible_birds": 28,
+        "estimates": 0,
+        "withheld": 28,
+        "within_one_month_count": 0,
+        "within_one_month_percent": 0.0,
+        "mae_months_on_estimates": null
+      },
+      "assisted": {
+        "eligible_birds": 28,
+        "estimates": 28,
+        "withheld": 0,
+        "within_one_month_count": 1,
+        "within_one_month_percent": 3.5714285714285716,
+        "mae_months_on_estimates": 9.984095714285713
+      }
+    },
+    "reasons": {
+      "Insufficient strong matches across sources": 23,
+      "Matched ages disagree": 5
+    }
+  },
+  "decision": "Reference assistance did not change any estimate under either setting. No change to the deployed estimation method."
+}
