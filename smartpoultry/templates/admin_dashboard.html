@@ -108,7 +108,7 @@
                         <td>{{ account.email|default:"-" }}</td>
                         <td>{{ account.phone|default:"-" }}</td>
                         <td><span class="admin-role">{% if account.is_staff or account.is_superuser %}Administrator{% else %}Poultry Farm Owner{% endif %}</span></td>
-                        <td>{% if account.farm %}{{ account.farm.name }}{% else %}-{% endif %}</td>
+                        <td>{{ account.admin_farm_name|default:"-" }}</td>
                         <td>
                             {% if account.is_active and account.is_active_user %}
                                 <span class="admin-status active"><i></i>Active</span>

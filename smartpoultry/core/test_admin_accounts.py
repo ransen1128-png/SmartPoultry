@@ -1,9 +1,12 @@
 import csv
 import io
+from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+
+from .models import Farm
 
 
 class AdministratorAccountTests(TestCase):
@@ -77,6 +80,14 @@ class AdministratorAccountTests(TestCase):
         self.assertIn('/login/', self.client.get(reverse('admin_export_users'))['Location'])
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(reverse('admin_export_users')).status_code, 403)
+
+    def test_dashboard_and_export_show_owned_farm_without_profile_link(self):
+        farm = Farm.objects.create(owner=self.owner, name='Sunny Poultry', established_date=date(2025, 1, 1))
+        self.assertIsNone(self.owner.farm)
+        self.client.force_login(self.superuser)
+        response = self.client.get(reverse('admin_dashboard'), {'q': farm.name})
+        self.assertContains(response, f'<td>{farm.name}</td>', html=True)
+        self.assertEqual([row['Farm Name'] for row in self.rows(q=farm.name)], [farm.name])
 
     def test_list_has_no_page_buttons_that_do_nothing(self):
         self.client.force_login(self.staff)

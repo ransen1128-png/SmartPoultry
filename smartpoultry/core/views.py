@@ -18,7 +18,7 @@ from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Min, Q, Sum
-from django.db.models.functions import TruncMonth, TruncWeek
+from django.db.models.functions import Coalesce, TruncMonth, TruncWeek
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -659,7 +659,9 @@ def filtered_users(request):
     """Users matching the Admin Dashboard search and status filter."""
     query = request.GET.get('q', '').strip()
     status = request.GET.get('status', '').strip()
-    users = User.objects.select_related('profile_details__farm').order_by('id')
+    users = User.objects.select_related('profile_details').annotate(
+        admin_farm_name=Coalesce('owned_farm__name', 'profile_details__farm__name'),
+    ).order_by('id')
     if query:
         users = users.filter(
             Q(username__icontains=query) |
@@ -723,7 +725,7 @@ def admin_export_users(request):
         administrator = account.is_staff or account.is_superuser
         writer.writerow([
             account.pk, safe(account.username), safe(account.get_full_name()), safe(account.email), safe(account.phone),
-            'Administrator' if administrator else 'Poultry Farm Owner', safe(account.farm.name if account.farm else ''),
+            'Administrator' if administrator else 'Poultry Farm Owner', safe(account.admin_farm_name),
             'Active' if account.is_active and account.is_active_user else 'Inactive',
             'Superuser' if account.is_superuser else 'Staff' if account.is_staff else '',
             timezone.localtime(account.date_joined).strftime('%Y-%m-%d'),
