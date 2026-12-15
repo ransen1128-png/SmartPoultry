@@ -144,18 +144,29 @@
                 try {
                     const result=await fetch(`/api/revenue/${sale.id}/reconcile/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},body:JSON.stringify({production:Number(select.value)})});
                     if (!result.ok) {const data=await result.json();throw new Error(JSON.stringify(data));}
-                    document.getElementById('legacyError').textContent='';loadLegacySales();loadProductionStock();loadRevenue();
-            }
+                    document.getElementById('legacyError').textContent = '';
+                    await loadLegacySales();
+                    loadProductionStock();
+                    loadRevenue();
+                } catch (error) {
+                    document.getElementById('legacyError').textContent = error.message;
+                } finally {
+                    button.disabled = false;
+                }
+            });
+            row.append(description, select, button);
+            container.append(row);
+        });
+    }
 
     async function loadLegacySales() {
         try {
             const response = await fetch('/api/revenue/legacy-production/');
             if (!response.ok) throw new Error('Unable to load older sales.');
             setLegacySales(await response.json());
-        } catch(error) {document.getElementById('legacyError').textContent=error.message;button.disabled=false;}
-                });row.append(description,select,button);container.append(row);
-            });
-        } catch(error) {document.getElementById('legacyError').textContent=error.message;}
+        } catch (error) {
+            document.getElementById('legacyError').textContent = error.message;
+        }
     }
     document.addEventListener('DOMContentLoaded',loadLegacySales);
     const revenueForm = document.getElementById('addRevenueForm');
