@@ -1,0 +1,137 @@
+{
+  "rule_documented_older": {
+    "birds": 6,
+    "answered": 4,
+    "correct": 1,
+    "range_95": [
+      0.006,
+      0.806
+    ],
+    "cannot_tell": 2
+  },
+  "rule_documented_with_a_stated_age_or_date": {
+    "birds": 4,
+    "answered": 2,
+    "correct": 1,
+    "range_95": [
+      0.013,
+      0.987
+    ],
+    "cannot_tell": 2
+  },
+  "rule_probable_older": {
+    "birds": 4,
+    "answered": 0,
+    "correct": 0,
+    "range_95": null,
+    "cannot_tell": 4
+  },
+  "rule_young": {
+    "birds": 3,
+    "answered": 2,
+    "correct": 2,
+    "range_95": [
+      0.158,
+      1.0
+    ],
+    "cannot_tell": 1
+  },
+  "photo_only_documented_older": {
+    "birds": 6,
+    "answered": 6,
+    "correct": 3,
+    "range_95": [
+      0.118,
+      0.882
+    ],
+    "cannot_tell": 0
+  },
+  "photo_only_probable_older": {
+    "birds": 4,
+    "answered": 4,
+    "correct": 4,
+    "range_95": [
+      0.398,
+      1.0
+    ],
+    "cannot_tell": 0
+  },
+  "photo_only_young": {
+    "birds": 3,
+    "answered": 3,
+    "correct": 1,
+    "range_95": [
+      0.008,
+      0.906
+    ],
+    "cannot_tell": 0
+  },
+  "both_outside_tests": {
+    "older": {
+      "answered": 6,
+      "correct": 2,
+      "range_95": [
+        0.043,
+        0.777
+      ]
+    },
+    "young": {
+      "answered": 12,
+      "correct": 12,
+      "range_95": [
+        0.735,
+        1.0
+      ]
+    },
+    "balanced": 0.667
+  },
+  "other_cutoffs_both_tests": {
+    "0.3": {
+      "older_found": "6 of 6",
+      "young_right": "9 of 12"
+    },
+    "0.5": {
+      "older_found": "5 of 6",
+      "young_right": "10 of 12"
+    },
+    "0.6": {
+      "older_found": "4 of 6",
+      "young_right": "10 of 12"
+    },
+    "0.8": {
+      "older_found": "4 of 6",
+      "young_right": "10 of 12"
+    },
+    "1.0": {
+      "older_found": "4 of 6",
+      "young_right": "11 of 12"
+    },
+    "1.3": {
+      "older_found": "3 of 6",
+      "young_right": "12 of 12"
+    },
+    "1.4": {
+      "older_found": "3 of 6",
+      "young_right": "12 of 12"
+    },
+    "1.5": {
+      "older_found": "2 of 6",
+      "young_right": "12 of 12"
+    },
+    "1.7": {
+      "older_found": "1 of 6",
+      "young_right": "12 of 12"
+    }
+  },
+  "already_in_the_151": {
+    "R04": {
+      "most_similar_dataset_photo": "13months (1).jpg",
+      "its_label_months": 13,
+      "similarity": 0.971,
+      "points_that_line_up": 1050,
+      "points_matched": 1054,
+      "documented_months": "48"
+    }
+  },
+  "most_points_lining_up_for_any_other_photo": 5
+}

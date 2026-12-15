@@ -1,0 +1,119 @@
+{
+  "rule": {
+    "under": {
+      "birds": 13,
+      "answered": 10,
+      "correct": 10,
+      "lower_95": 0.692
+    },
+    "over": {
+      "birds": 2,
+      "answered": 2,
+      "correct": 1,
+      "lower_95": 0.013
+    },
+    "all": "11 of 12 answered, 3 cannot tell"
+  },
+  "photo_only_model": {
+    "under": {
+      "birds": 13,
+      "answered": 13,
+      "correct": 6,
+      "lower_95": 0.192
+    },
+    "over": {
+      "birds": 2,
+      "answered": 2,
+      "correct": 1,
+      "lower_95": 0.013
+    },
+    "all": "7 of 15 answered, 0 cannot tell"
+  },
+  "photo_only_model_without_the_2_seen_before": {
+    "under": {
+      "birds": 11,
+      "answered": 11,
+      "correct": 5,
+      "lower_95": 0.167
+    },
+    "over": {
+      "birds": 2,
+      "answered": 2,
+      "correct": 1,
+      "lower_95": 0.013
+    },
+    "all": "6 of 13 answered, 0 cannot tell"
+  },
+  "live_month_model": {
+    "under": {
+      "birds": 13,
+      "answered": 13,
+      "correct": 2,
+      "lower_95": 0.019
+    },
+    "over": {
+      "birds": 2,
+      "answered": 2,
+      "correct": 1,
+      "lower_95": 0.013
+    },
+    "all": "3 of 15 answered, 0 cannot tell"
+  },
+  "always_under": {
+    "under": {
+      "birds": 13,
+      "answered": 13,
+      "correct": 13,
+      "lower_95": 0.753
+    },
+    "over": {
+      "birds": 2,
+      "answered": 2,
+      "correct": 0,
+      "lower_95": 0.0
+    },
+    "all": "13 of 15 answered, 0 cannot tell"
+  },
+  "rule_without_low_confidence": {
+    "under": {
+      "birds": 13,
+      "answered": 6,
+      "correct": 6,
+      "lower_95": 0.541
+    },
+    "over": {
+      "birds": 2,
+      "answered": 2,
+      "correct": 1,
+      "lower_95": 0.013
+    },
+    "all": "7 of 8 answered, 7 cannot tell"
+  },
+  "rule_on_birds_the_photo_model_also_answered": {
+    "under": {
+      "birds": 10,
+      "answered": 10,
+      "correct": 5,
+      "lower_95": 0.187
+    },
+    "over": {
+      "birds": 2,
+      "answered": 2,
+      "correct": 1,
+      "lower_95": 0.013
+    },
+    "all": "6 of 12 answered, 0 cannot tell"
+  },
+  "photo_only_settings_picked": {
+    "0.0001": 0,
+    "0.001": 0,
+    "0.01": 2,
+    "0.1": 8
+  },
+  "photo_only_correct_by_setting": {
+    "0.0001": 2,
+    "0.001": 2,
+    "0.01": 6,
+    "0.1": 7
+  }
+}

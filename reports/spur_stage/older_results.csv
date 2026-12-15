@@ -1,0 +1,15 @@
+code,bird,group,minimum_months,spur_stage,confidence,spur_to_leg_ratio,rule_answer,rule_correct,photo_model_prob_over12,photo_model_answer,license,author,page
+R01,boschvelder_23001,probable,,unclear,,,cannot tell,,0.9,over,CC BY-SA 4.0,Boschvelder,https://commons.wikimedia.org/wiki/File:Volw_haan_23001.jpg
+R02,ko_shamo_1,documented,,bud,medium,0.54,under,False,0.07,under,CC BY-SA 4.0,Beegfood,"https://commons.wikimedia.org/wiki/File:Ko_Shamo_1,0_Althahn.jpg"
+R03,boschvelder_23002,probable,,unclear,,,cannot tell,,0.84,over,CC BY-SA 4.0,Boschvelder,https://commons.wikimedia.org/wiki/File:Volw_haan_23002.jpg
+R04,spur_closeup,in the 151,48,long_curved,high,3.24,over,True,0.98,over,CC BY-SA 3.0,Johannes Schneider,https://commons.wikimedia.org/wiki/File:SpornEinesVierJahreAltenHahns.jpg
+R05,young_icelandic,young,,unclear,,,cannot tell,,0.9,over,see reports/unseen_evaluation/rooster_reference_photos/ATTRIBUTION.md,,
+R06,young_bantam,young,,bud,high,0.15,under,True,0.81,over,see reports/unseen_evaluation/rooster_reference_photos/ATTRIBUTION.md,,
+R07,young_sindhi,young,,bud,high,0.24,under,True,0.26,under,see reports/unseen_evaluation/rooster_reference_photos/ATTRIBUTION.md,,
+R08,japanese_bantam_show,probable,,unclear,,,cannot tell,,0.85,over,CC BY-SA 3.0,Wbratty1,https://commons.wikimedia.org/wiki/File:BarredJapaneseBantamCock.jpg
+R09,ko_shamo_2,documented,,bud,medium,0.48,under,False,0.06,under,CC BY-SA 4.0,Beegfood,"https://commons.wikimedia.org/wiki/File:Ko_Shamo_1,0_Althahn_gelb_mit_blauem_Schwanz.jpg"
+R10,dust_bath,documented,48,unclear,,,cannot tell,,0.89,over,CC BY-SA 3.0,Powerfox,https://commons.wikimedia.org/wiki/File:Chickens_dust_bath_2013.JPG
+R11,boschvelder_20m,documented,20,unclear,,,cannot tell,,0.86,over,CC BY-SA 4.0,Boschvelder,https://commons.wikimedia.org/wiki/File:Volwassen_haan.jpg
+R12,zwerg_dresdner,documented,15,long,high,2.02,over,True,0.68,over,CC BY-SA 3.0,Joerg Erich,https://commons.wikimedia.org/wiki/File:Zwerg-Dresdner_(Hahn).JPG
+R13,chabo_2003,probable,,unclear,,,cannot tell,,0.85,over,CC BY 2.0 BE,Carolus (Dutch Wikipedia),https://commons.wikimedia.org/wiki/File:Chabo_Haantje.jpg
+R14,reichshuhn_bantam,documented,24,short,low,1.46,under,False,0.3,under,CC BY-SA 3.0,Daniel Georg Doehne,https://commons.wikimedia.org/wiki/File:Hahn_Deutsches_Reichshuhn_(Zwergform).JPG

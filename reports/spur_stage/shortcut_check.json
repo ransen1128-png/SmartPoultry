@@ -1,0 +1,49 @@
+{
+  "trained_on_all_scored_on_internet_only": {
+    "accuracy": 0.751,
+    "balanced_accuracy": 0.754,
+    "families": 59,
+    "photos": 66
+  },
+  "trained_on_all_scored_on_field_only_all_labeled_under": {
+    "accuracy": 1.0,
+    "birds": 8
+  },
+  "trained_and_scored_on_internet_only": {
+    "accuracy": 0.705,
+    "balanced_accuracy": 0.706,
+    "balanced_sd_over_seeds": 0.049,
+    "balanced_ci95_family_bootstrap": [
+      0.63,
+      0.845
+    ],
+    "n_photos": 66,
+    "n_families": 59
+  },
+  "human_stage_rule_internet_only": {
+    "accuracy": 0.876,
+    "balanced_accuracy": 0.87,
+    "families": 55,
+    "photos": 62,
+    "ci95": [
+      0.782,
+      0.945
+    ]
+  },
+  "families_over12": 30,
+  "families_under12": 40,
+  "photo_model_vs_human_rule_on_same_photos": {
+    "photo_model": {
+      "accuracy": 0.76,
+      "balanced_accuracy": 0.764,
+      "families": 61,
+      "photos": 129
+    },
+    "human_rule": {
+      "accuracy": 0.888,
+      "balanced_accuracy": 0.894,
+      "families": 61,
+      "photos": 129
+    }
+  }
+}

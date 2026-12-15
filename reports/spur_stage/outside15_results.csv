@@ -1,0 +1,16 @@
+code,bird,documented_months,truth,spur_stage,confidence,rule_answer,rule_correct,photo_model_prob_over12,photo_model_answer,live_model_months,page
+Q01,Hector,10.1,under,short,low,under,True,0.73,over,24.0,https://www.backyardchickens.com/threads/hectors-world-adventures-and-mayhem-at-mountain-view-poultry-or-sequel-to-the-evolution-of-atlas.1161621/
+Q02,Tricolor Icelandic,5.0,under,bud,low,under,True,0.94,over,18.8,https://commons.wikimedia.org/wiki/File:Icelandic_rooster_five_months_old_-_tri-color_mottled_with_a_single_comb_and_mille_fleur_breast.jpg
+Q03,Wyandotte,17.0,over,long_curved,medium,over,True,0.04,under,7.3,https://www.backyardchickens.com/threads/rooster-spurs-or-not.1206651/
+Q04,Indio Gigante,8.0,under,bud,high,under,True,0.1,under,8.7,https://commons.wikimedia.org/wiki/File:Indio_gigante.jpg
+Q05,Henridot,1.6,under,bud,medium,under,True,0.09,under,17.2,https://farm.markbarney.net/flock/henridot
+Q06,Oscar,3.7,under,unclear,,cannot tell,,0.25,under,11.7,https://www.hobbyfarms.com/raising-chickens-diary-hatchlings/
+Q07,Pavlovian,4.0,under,unclear,,cannot tell,,0.95,over,15.5,https://commons.wikimedia.org/wiki/File:Pavlovian_black-white_chicken_rooster_1.jpg
+Q08,Horstabird,2.2,under,bud,medium,under,True,0.18,under,15.6,https://farm.markbarney.net/flock/horstabird
+Q09,Steve,1.9,under,bud,low,under,True,0.81,over,14.2,https://the-chicken-chick.com/max-steves-story-tale-of-two-roosters/
+Q10,Barbaroh,15.0,over,short,high,under,False,0.61,over,13.0,https://www.backyardchickens.com/threads/what-breed-is-my-rooster.1131617/
+Q11,Muze,1.8,under,unclear,,cannot tell,,0.82,over,14.4,https://www.backyardchickens.com/threads/cochin-bantam-chick-development.1676086/page-2
+Q12,Rusty,12.0,under,short,medium,under,True,0.75,over,13.5,https://www.backyardchickens.com/gallery/rusty-at-1-year-old.7919732/
+Q13,Birdimir,3.2,under,bud,high,under,True,0.07,under,18.3,https://farm.markbarney.net/flock/birdimir
+Q14,Cuckoo Marans,9.0,under,bud,low,under,True,0.92,over,21.9,https://commons.wikimedia.org/wiki/File:CuckooMaransRooster.jpg
+Q15,Buff Orpington,1.8,under,bud,high,under,True,0.4,under,17.5,https://commons.wikimedia.org/wiki/File:Buff_Orpington_rooster_at_8_weeks_old.JPG

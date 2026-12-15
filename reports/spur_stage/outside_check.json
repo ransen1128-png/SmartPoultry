@@ -1,0 +1,27 @@
+{
+  "bantam_6_months.jpg": {
+    "prob_over12_C0.001": 0.68,
+    "prob_over12_C0.01": 0.71,
+    "prob_over12_C0.1": 0.84
+  },
+  "buff_orpington_8_weeks.jpg": {
+    "prob_over12_C0.001": 0.69,
+    "prob_over12_C0.01": 0.58,
+    "prob_over12_C0.1": 0.36
+  },
+  "icelandic_5_months.jpg": {
+    "prob_over12_C0.001": 0.74,
+    "prob_over12_C0.01": 0.85,
+    "prob_over12_C0.1": 0.96
+  },
+  "icelandic_9_months.jpg": {
+    "prob_over12_C0.001": 0.68,
+    "prob_over12_C0.01": 0.78,
+    "prob_over12_C0.1": 0.93
+  },
+  "sindhi_kaura_5_months.jpg": {
+    "prob_over12_C0.001": 0.63,
+    "prob_over12_C0.01": 0.46,
+    "prob_over12_C0.1": 0.21
+  }
+}
